@@ -30,5 +30,5 @@ const columns: Column<AdminRow>[] = [
 ];
 
 export default function AdminListPage() {
-  return <SortableTable title="Admins List" columns={columns} data={data} rowKey={(row) => row.email} />;
+  return <SortableTable title="Admins List" columns={columns} data={data} addHref="/registerAdmin" addLabel="Add admin" rowKey={(row) => row.email} />;
 }

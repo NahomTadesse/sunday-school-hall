@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { GraduationCap, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
+import { HallMark } from '@/components/shared/HallMark';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { LanguageSwitcher } from '@/components/shell/LanguageSwitcher';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -70,89 +70,109 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,_hsl(221_70%_95%),_hsl(var(--background))_60%)] px-4 dark:bg-[radial-gradient(ellipse_at_top,_hsl(222_45%_14%),_hsl(var(--background))_60%)]">
-      <div className="absolute end-6 top-6 flex items-center gap-2">
-        <LanguageSwitcher />
-        <ThemeToggle />
-      </div>
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      {/* Brand side: ink with a gold lattice-cross watermark */}
+      <aside className="relative hidden overflow-hidden bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <svg
+          aria-hidden
+          viewBox="0 0 40 40"
+          className="pointer-events-none absolute -bottom-24 -end-24 h-[34rem] w-[34rem] text-sidebar-accent opacity-[0.07]"
+          fill="currentColor"
+        >
+          <rect x="17.5" y="3" width="5" height="34" rx="1" />
+          <rect x="3" y="17.5" width="34" height="5" rx="1" />
+          <rect x="13" y="3" width="14" height="3.4" rx="1" />
+          <rect x="13" y="33.6" width="14" height="3.4" rx="1" />
+          <rect x="3" y="13" width="3.4" height="14" rx="1" />
+          <rect x="33.6" y="13" width="3.4" height="14" rx="1" />
+        </svg>
+        <div className="relative flex items-center gap-3">
+          <HallMark className="h-11 w-11" />
+          <span className="font-display text-lg font-semibold text-white">{t('app.name')}</span>
+        </div>
+        <div className="relative max-w-md">
+          <h2 className="font-display text-4xl font-semibold leading-[1.15] tracking-tight text-white">
+            Every hall, every date, one calendar.
+          </h2>
+          <p className="mt-4 text-base leading-relaxed text-sidebar-foreground/70">
+            Check availability, approve booking requests and keep the schedule of the Hohite Birhan halls in one place.
+          </p>
+        </div>
+      </aside>
 
-      <div className="w-full max-w-sm animate-fade-in-up">
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">
-            <GraduationCap className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">{t('auth.welcomeBack')}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{t('auth.signInToContinue')}</p>
-          </div>
+      <main className="relative flex items-center justify-center bg-background px-5 py-12">
+        <div className="absolute end-5 top-5 flex items-center gap-2">
+          <LanguageSwitcher />
+          <ThemeToggle />
         </div>
 
-        <Card className="border-border/60 shadow-xl shadow-black/5">
-          <CardHeader className="sr-only">
-            <h2>{t('auth.signIn')}</h2>
-          </CardHeader>
-          <CardContent className="pt-6">
-            <form onSubmit={handleSignIn} className="space-y-4">
-              {error && (
-                <div className="animate-fade-in rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                  {error}
-                </div>
-              )}
+        <div className="w-full max-w-sm">
+          <div className="mb-8 lg:hidden">
+            <HallMark className="mb-4 h-11 w-11" />
+          </div>
+          <h1 className="font-display text-3xl font-semibold tracking-tight">{t('auth.welcomeBack')}</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">{t('auth.signInToContinue')}</p>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="email">{t('auth.email')}</Label>
+          <form onSubmit={handleSignIn} className="mt-8 space-y-4">
+            {error && (
+              <div role="alert" className="animate-fade-in rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="email">{t('auth.email')}</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder={t('auth.emailPlaceholder')}
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="username"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="password">{t('auth.password')}</Label>
+              <div className="relative">
                 <Input
-                  id="email"
-                  type="email"
-                  placeholder={t('auth.emailPlaceholder')}
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder={t('auth.passwordPlaceholder')}
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="username"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  className="pe-10"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute inset-y-0 end-0 flex w-10 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
+            </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="password">{t('auth.password')}</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder={t('auth.passwordPlaceholder')}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                    className="pe-9"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                    tabIndex={-1}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
+            <div className="flex items-center justify-between pt-1">
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={rememberMe} onCheckedChange={(v) => setRememberMe(!!v)} />
+                <span>{t('auth.rememberMe')}</span>
+              </label>
+              <a href="/forgetpass" className="text-sm font-medium text-primary hover:underline">
+                {t('auth.forgotPassword')}
+              </a>
+            </div>
 
-              <div className="flex items-center justify-between pt-1">
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={rememberMe} onCheckedChange={(v) => setRememberMe(!!v)} />
-                  <span>{t('auth.rememberMe')}</span>
-                </label>
-                <a href="/forgetpass" className="text-sm font-medium text-primary hover:underline">
-                  {t('auth.forgotPassword')}
-                </a>
-              </div>
-
-              <Button type="submit" className="w-full" loading={loading}>
-                {loading ? t('auth.signingIn') : t('auth.signIn')}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
+            <Button type="submit" size="lg" className="w-full" loading={loading}>
+              {loading ? t('auth.signingIn') : t('auth.signIn')}
+            </Button>
+          </form>
+        </div>
+      </main>
     </div>
   );
 }

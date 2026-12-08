@@ -59,12 +59,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-secondary/40">
+    <div className="flex h-screen overflow-hidden bg-background">
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="flex-1 overflow-y-auto p-6 sm:p-8">
-          <div className="mx-auto w-full max-w-5xl">
+        <main className="flex-1 overflow-y-auto p-5 sm:p-8">
+          <div className="mx-auto w-full max-w-7xl 2xl:max-w-[96rem]">
             <PageTransition>{children}</PageTransition>
           </div>
         </main>

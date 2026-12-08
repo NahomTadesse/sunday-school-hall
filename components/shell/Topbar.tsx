@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { KeyRound, LogOut, User } from 'lucide-react';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useSettings } from '@/contexts/SettingsContext';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -39,14 +40,17 @@ export function Topbar() {
   const pathname = usePathname();
   const { t } = useLanguage();
   const { user, logout } = useAuth();
+  const { avatarUrl, profile } = useSettings();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const initials = (user?.email as string | undefined)?.slice(0, 2)?.toUpperCase() ?? 'AD';
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b bg-background/80 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <h1 className="truncate text-base font-semibold">{t(pageTitleKey(pathname))}</h1>
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b bg-background/85 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:px-8">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-semibold tracking-tight 2xl:text-2xl">{t(pageTitleKey(pathname))}</h1>
+        </div>
 
         <div className="flex items-center gap-2">
           <LanguageSwitcher />
@@ -56,6 +60,7 @@ export function Topbar() {
             <DropdownMenuTrigger asChild>
               <button className="flex items-center gap-2 rounded-full transition-opacity hover:opacity-80">
                 <Avatar>
+                  {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
                   <AvatarFallback>{initials}</AvatarFallback>
                 </Avatar>
               </button>

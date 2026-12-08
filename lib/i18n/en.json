@@ -101,5 +101,14 @@
   "calendar.eventsOn": "Schedules on",
   "calendar.allDay": "All day",
   "calendar.continuous": "Continuous",
-  "calendar.dailyWindow": "Daily window"
+  "calendar.dailyWindow": "Daily window",
+  "dashboard.today": "Today",
+  "dashboard.waiting": "booking requests are waiting for a decision",
+  "dashboard.review": "Review requests",
+  "dashboard.hallsToday": "Halls today",
+  "dashboard.freeAllDay": "Free all day",
+  "dashboard.byStatus": "Bookings by status",
+  "dashboard.members": "Members and non-members",
+  "dashboard.nothingToday": "Nothing is booked in any hall today.",
+  "nav.generalSettings": "General settings"
 }

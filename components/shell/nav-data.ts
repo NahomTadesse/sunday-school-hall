@@ -38,7 +38,6 @@ export const navGroups: NavGroup[] = [
     labelKey: 'nav.hall',
     icon: Building2,
     links: [
-      { labelKey: 'nav.createHall', href: '/createHall' },
       { labelKey: 'nav.hallList', href: '/hallList' },
     ],
   },
@@ -46,7 +45,6 @@ export const navGroups: NavGroup[] = [
     labelKey: 'nav.terms',
     icon: CalendarRange,
     links: [
-      { labelKey: 'nav.createTerm', href: '/termCreate' },
       { labelKey: 'nav.termList', href: '/termList' },
     ],
   },
@@ -54,7 +52,6 @@ export const navGroups: NavGroup[] = [
     labelKey: 'nav.schedule',
     icon: CalendarClock,
     links: [
-      { labelKey: 'nav.createSchedule', href: '/scheduleCreate' },
       { labelKey: 'nav.bulkSchedule', href: '/scheduleBulk' },
       { labelKey: 'nav.scheduleList', href: '/scheduleList' },
       { labelKey: 'nav.scheduleCalendar', href: '/scheduleCalendar' },
@@ -64,7 +61,6 @@ export const navGroups: NavGroup[] = [
     labelKey: 'nav.promo',
     icon: Megaphone,
     links: [
-      { labelKey: 'nav.createPromo', href: '/promoCreate' },
       { labelKey: 'nav.promoList', href: '/promoList' },
     ],
   },
@@ -77,14 +73,16 @@ export const navGroups: NavGroup[] = [
     labelKey: 'nav.register',
     icon: UserPlus,
     links: [
-      { labelKey: 'nav.registerAdmin', href: '/registerAdmin' },
       { labelKey: 'nav.adminList', href: '/adminList' },
     ],
   },
   {
     labelKey: 'nav.settings',
     icon: Settings,
-    links: [{ labelKey: 'nav.setPrice', href: '/mapDaysPrice' }],
+    links: [
+      { labelKey: 'nav.generalSettings', href: '/settings' },
+      { labelKey: 'nav.setPrice', href: '/mapDaysPrice' },
+    ],
   },
   {
     labelKey: 'nav.reports',

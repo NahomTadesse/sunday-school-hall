@@ -3,14 +3,17 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, GraduationCap, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { HallMark } from '@/components/shared/HallMark';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useSettings } from '@/contexts/SettingsContext';
 import { navGroups } from './nav-data';
 
 export function AppSidebar() {
   const pathname = usePathname();
   const { t } = useLanguage();
+  const { settings } = useSettings();
   const [collapsed, setCollapsed] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -26,15 +29,16 @@ export function AppSidebar() {
     <aside
       className={cn(
         'sticky top-0 flex h-screen shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-300 ease-in-out',
-        collapsed ? 'w-[68px]' : 'w-[264px]'
+        collapsed ? 'w-[4.5rem]' : 'w-[17rem]'
       )}
     >
-      <div className="flex h-16 items-center justify-between gap-2 border-b border-sidebar-border px-4">
+      <div className="flex h-16 items-center justify-between gap-2 border-b border-sidebar-border px-3.5">
         <div className={cn('flex items-center gap-2 overflow-hidden transition-opacity', collapsed && 'opacity-0')}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <GraduationCap className="h-4 w-4" />
+          <HallMark className="h-9 w-9 shrink-0" />
+          <div className="min-w-0 leading-tight">
+            <span className="block truncate text-base font-semibold text-white">{t('app.name')}</span>
+            <span className="block truncate text-xs text-sidebar-foreground/60">{settings.organizationName}</span>
           </div>
-          <span className="truncate text-sm font-semibold">{t('app.name')}</span>
         </div>
         <button
           onClick={() => setCollapsed((c) => !c)}
@@ -51,16 +55,35 @@ export function AppSidebar() {
             const Icon = group.icon;
             const isActiveGroup = group.links.some((l) => l.href === pathname);
             const isOpen = collapsed ? false : openGroups[group.labelKey];
+            // a group with one page is just a link: no drop-down needed
+            if (group.links.length === 1) {
+              const only = group.links[0];
+              return (
+                <li key={group.labelKey}>
+                  <Link
+                    href={only.href}
+                    title={collapsed ? t(group.labelKey) : undefined}
+                    className={cn(
+                      'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150',
+                      isActiveGroup ? 'bg-white/[0.08] text-white' : 'text-sidebar-foreground/80 hover:bg-white/5 hover:text-white'
+                    )}
+                  >
+                    <Icon className={cn('h-[18px] w-[18px] shrink-0', isActiveGroup ? 'text-sidebar-accent' : 'text-sidebar-foreground/60')} />
+                    {!collapsed && <span className="flex-1 truncate text-start">{t(group.labelKey)}</span>}
+                  </Link>
+                </li>
+              );
+            }
             return (
               <li key={group.labelKey}>
                 <button
                   onClick={() => toggleGroup(group.labelKey)}
                   className={cn(
-                    'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150',
-                    isActiveGroup ? 'bg-white/10 text-white' : 'text-sidebar-foreground/80 hover:bg-white/5 hover:text-white'
+                    'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150',
+                    isActiveGroup ? 'text-white' : 'text-sidebar-foreground/80 hover:bg-white/5 hover:text-white'
                   )}
                 >
-                  <Icon className="h-[18px] w-[18px] shrink-0 text-primary" />
+                  <Icon className={cn('h-[18px] w-[18px] shrink-0', isActiveGroup ? 'text-sidebar-accent' : 'text-sidebar-foreground/60')} />
                   {!collapsed && (
                     <>
                       <span className="flex-1 truncate text-start">{t(group.labelKey)}</span>
@@ -84,9 +107,9 @@ export function AppSidebar() {
                               <Link
                                 href={link.href}
                                 className={cn(
-                                  'block rounded-md px-2.5 py-1.5 text-sm transition-colors duration-150',
+                                  'relative block rounded-md px-2.5 py-2 text-sm transition-colors duration-150',
                                   active
-                                    ? 'bg-primary/90 text-primary-foreground shadow-sm'
+                                    ? 'bg-white/[0.08] font-medium text-white before:absolute before:-start-[13px] before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-sidebar-accent'
                                     : 'text-sidebar-foreground/70 hover:bg-white/5 hover:text-white'
                                 )}
                               >

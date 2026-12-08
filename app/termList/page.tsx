@@ -1,5 +1,6 @@
 'use client';
 
+import { AddButton } from '@/components/shared/AddButton';
 import { useEffect, useMemo, useState } from 'react';
 import Cookies from 'js-cookie';
 import { toast } from 'sonner';
@@ -89,10 +90,13 @@ export default function TermListPage() {
             <ScrollText className="h-5 w-5 text-primary" />
             Term List
           </CardTitle>
-          <Button variant="outline" size="sm" onClick={downloadPDF} className="gap-1.5">
-            <Download className="h-4 w-4" />
-            Download
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={downloadPDF} className="gap-1.5">
+              <Download className="h-4 w-4" />
+              Download
+            </Button>
+            <AddButton href="/termCreate">Add terms</AddButton>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="relative max-w-sm">

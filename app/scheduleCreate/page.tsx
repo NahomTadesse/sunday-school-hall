@@ -13,7 +13,9 @@ import { Button } from '@/components/ui/button';
 import { Select, type SelectOption } from '@/components/ui/select';
 import { FacilitiesPicker } from '@/components/shared/FacilitiesPicker';
 import { handleUnauthorized } from '@/lib/api';
-import { toApiTime, validateRange, type ScheduleRequestPayload } from '@/lib/schedule';
+import { RequiredMark } from '@/components/shared/RequiredMark';
+import { useFacilities } from '@/lib/useFacilities';
+import { toApiTime, type ScheduleRequestPayload } from '@/lib/schedule';
 
 const API_BASE = 'https://hall-api.hohitebirhan.com/api/v1';
 
@@ -30,31 +32,11 @@ const RECURRENCE_OPTIONS: SelectOption[] = [
   { value: 'YEARLY', label: 'Yearly' },
 ];
 
-const SPAN_MODE_OPTIONS: SelectOption[] = [
-  { value: 'CONTINUOUS', label: 'Continuous (start to end, no breaks)' },
-  { value: 'DAILY_WINDOW', label: 'Daily window (same time slot each day)' },
-];
-
-const DAYS_OF_WEEK = [
-  { value: 'MONDAY', label: 'Mon' },
-  { value: 'TUESDAY', label: 'Tue' },
-  { value: 'WEDNESDAY', label: 'Wed' },
-  { value: 'THURSDAY', label: 'Thu' },
-  { value: 'FRIDAY', label: 'Fri' },
-  { value: 'SATURDAY', label: 'Sat' },
-  { value: 'SUNDAY', label: 'Sun' },
-];
-
-const REQUIREMENT_OPTIONS = [
-  { value: 'Tv', label: 'TV' },
-  { value: 'Projector', label: 'Projector' },
-];
 
 export default function ScheduleCreatePage() {
   const [halls, setHalls] = useState<Hall[]>([]);
   const [startDate, setStartDate] = useState('');
   const [startTime, setStartTime] = useState('');
-  const [endDate, setEndDate] = useState('');
   const [endTime, setEndTime] = useState('');
   const [purpose, setPurpose] = useState('');
   const [requirements, setRequirements] = useState<string[]>([]);
@@ -62,11 +44,8 @@ export default function ScheduleCreatePage() {
   const [loading, setLoading] = useState(false);
   const [recurrenceType, setRecurrenceType] = useState('NONE');
   const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
-  // once the user edits "Repeat until" themselves we stop mirroring the end date into it
-  const [recurrenceEndTouched, setRecurrenceEndTouched] = useState(false);
-  const [daysOfWeek, setDaysOfWeek] = useState<string[]>([]);
-  const [spanMode, setSpanMode] = useState('CONTINUOUS');
   const isRecurring = recurrenceType !== 'NONE';
+  const REQUIREMENT_OPTIONS = useFacilities(requirements); // managed in Settings > Facilities
 
   useEffect(() => {
     const fetchHalls = async () => {
@@ -94,58 +73,26 @@ export default function ScheduleCreatePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!startDate || !startTime || !purpose || !hallId) {
+    if (!startDate || !startTime || !endTime || !purpose || !hallId) {
       toast.error('Please fill in all required fields.');
       return;
     }
-
-    // End date and end time are both optional and independent of each other.
-    const hasEndDate = !!endDate;
-    const hasEndTime = !!endTime;
-
-    if (hasEndDate && hasEndTime) {
-      const rangeError = validateRange(
-        startDate,
-        startTime,
-        endDate,
-        endTime,
-        isRecurring && spanMode === 'DAILY_WINDOW'
-      );
-      if (rangeError) {
-        toast.error(rangeError);
-        return;
-      }
-    } else if (hasEndTime) {
-      // No end date: the end time applies to the start date, so it must be later than the start time
-      if (endTime <= startTime) {
-        toast.error('End time must be after the start time.');
-        return;
-      }
-    } else if (hasEndDate && endDate < startDate) {
-      toast.error('End date must not be before the start date.');
+    // An end time earlier than the start time means the event ends after midnight (next day); that is allowed.
+    if (isRecurring && recurrenceEndDate && recurrenceEndDate < startDate) {
+      toast.error('"Repeat until" must not be before the start date.');
       return;
-    }
-
-    if (isRecurring) {
-      if (recurrenceEndDate && recurrenceEndDate < (endDate || startDate)) {
-        toast.error('The repeat-until date must not be before the end date.');
-        return;
-      }
-      if (recurrenceType === 'WEEKLY' && daysOfWeek.length === 0) {
-        toast.error('Select at least one day of the week.');
-        return;
-      }
     }
 
     const userDataString = Cookies.get('userData');
     const userData = userDataString ? JSON.parse(userDataString) : null;
 
-    // Date and time are sent separately: startDate/endDate = "YYYY-MM-DD", startTime/endTime = "HH:mm:ss".
+    // Date and time are sent separately: startDate = "YYYY-MM-DD", startTime/endTime = "HH:mm:ss".
+    // There is no end date: every occurrence happens on its own date between start time and end time.
+    // Weekly repeats use the weekday of the start date; "Repeat until" empty = repeats endlessly.
     const base: ScheduleRequestPayload = {
       startDate,
       startTime: toApiTime(startTime),
-      ...(hasEndDate ? { endDate } : {}),
-      ...(hasEndTime ? { endTime: toApiTime(endTime) } : {}),
+      endTime: toApiTime(endTime),
       purpose,
       requirements,
       hallId,
@@ -163,11 +110,7 @@ export default function ScheduleCreatePage() {
             ? {
                 ...base,
                 recurrenceType,
-                spanMode,
-                ...(recurrenceEndDate
-                  ? { recurrenceEndDate: new Date(`${recurrenceEndDate}T23:59:59`).toISOString() }
-                  : {}),
-                daysOfWeek: recurrenceType === 'WEEKLY' ? daysOfWeek : [],
+                ...(recurrenceEndDate ? { recurrenceEndDate } : { ongoing: true }),
               }
             : [{ ...base, recurrenceType: 'NONE' }]
         ),
@@ -183,16 +126,12 @@ export default function ScheduleCreatePage() {
         toast.success(data?.message || 'Schedule created.');
         setStartDate('');
         setStartTime('');
-        setEndDate('');
         setEndTime('');
         setPurpose('');
         setRequirements([]);
         setHallId('');
         setRecurrenceType('NONE');
         setRecurrenceEndDate('');
-        setRecurrenceEndTouched(false);
-        setDaysOfWeek([]);
-        setSpanMode('CONTINUOUS');
       } else {
         toast.error(data?.message || 'Failed to create schedule.');
       }
@@ -204,7 +143,7 @@ export default function ScheduleCreatePage() {
   };
 
   return (
-    <Card className="mx-auto max-w-2xl animate-fade-in-up">
+    <Card className="mx-auto max-w-3xl animate-fade-in-up">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <CalendarClock className="h-5 w-5 text-primary" />
@@ -215,7 +154,10 @@ export default function ScheduleCreatePage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="startDate">Start Date</Label>
+              <Label htmlFor="startDate">
+                {isRecurring ? 'Start Date' : 'Date'}
+                <RequiredMark />
+              </Label>
               <Input
                 id="startDate"
                 type="date"
@@ -224,8 +166,12 @@ export default function ScheduleCreatePage() {
                 required
               />
             </div>
+            <div className="hidden sm:block" />
             <div className="space-y-1.5">
-              <Label htmlFor="startTime">Start Time</Label>
+              <Label htmlFor="startTime">
+                Start Time
+                <RequiredMark />
+              </Label>
               <Input
                 id="startTime"
                 type="time"
@@ -235,32 +181,25 @@ export default function ScheduleCreatePage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="endDate">End Date <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
-              <Input
-                id="endDate"
-                type="date"
-                min={startDate || undefined}
-                value={endDate}
-                onChange={(e) => {
-                  setEndDate(e.target.value);
-                  // "Repeat until" follows the end date until the user changes it themselves
-                  if (!recurrenceEndTouched) setRecurrenceEndDate(e.target.value);
-                }}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="endTime">End Time <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+              <Label htmlFor="endTime">
+                End Time
+                <RequiredMark />
+              </Label>
               <Input
                 id="endTime"
                 type="time"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
+                required
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="purpose">Purpose</Label>
+            <Label htmlFor="purpose">
+              Purpose
+              <RequiredMark />
+            </Label>
             <Input
               id="purpose"
               placeholder="Enter the purpose of the booking"
@@ -276,7 +215,10 @@ export default function ScheduleCreatePage() {
           </div>
 
           <div className="max-w-xs space-y-1.5">
-            <Label>Select Hall</Label>
+            <Label>
+              Select Hall
+              <RequiredMark />
+            </Label>
             <Select options={hallOptions} placeholder="Choose a hall" value={hallId} onValueChange={setHallId} required />
           </div>
 
@@ -294,32 +236,20 @@ export default function ScheduleCreatePage() {
                   <Input
                     id="recurrenceEndDate"
                     type="date"
-                    min={endDate || startDate || undefined}
+                    min={startDate || undefined}
                     value={recurrenceEndDate}
-                    onChange={(e) => {
-                      setRecurrenceEndDate(e.target.value);
-                      setRecurrenceEndTouched(true);
-                    }}
+                    onChange={(e) => setRecurrenceEndDate(e.target.value)}
                   />
                 </div>
               )}
             </div>
             {isRecurring && (
-              <div className="space-y-1.5">
-                <Label>Span mode</Label>
-                <Select options={SPAN_MODE_OPTIONS} value={spanMode} onValueChange={setSpanMode} />
-                <p className="text-xs text-muted-foreground">
-                  {spanMode === 'CONTINUOUS'
-                    ? 'Each occurrence runs without a break from the start date/time to the end date/time.'
-                    : 'Each day between the start and end date uses only the start-to-end time of day as a window.'}
-                </p>
-              </div>
-            )}
-            {recurrenceType === 'WEEKLY' && (
-              <div className="space-y-1.5">
-                <Label>Days of week</Label>
-                <FacilitiesPicker options={DAYS_OF_WEEK} value={daysOfWeek} onChange={setDaysOfWeek} />
-              </div>
+              <p className="text-xs text-muted-foreground">
+                {recurrenceEndDate
+                  ? `Repeats ${recurrenceType.toLowerCase()} until ${recurrenceEndDate}.`
+                  : 'Leave "Repeat until" empty to repeat endlessly. You can end or change it later.'}
+                {recurrenceType === 'WEEKLY' && startDate ? ' Repeats on the same weekday as the start date.' : ''}
+              </p>
             )}
           </div>
 

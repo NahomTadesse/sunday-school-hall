@@ -63,6 +63,8 @@ export interface ScheduleRequestPayload {
   recurrenceEndDate?: string;
   daysOfWeek?: string[];
   spanMode?: string;
+  /** true = repeat endlessly (no "repeat until"). */
+  ongoing?: boolean;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

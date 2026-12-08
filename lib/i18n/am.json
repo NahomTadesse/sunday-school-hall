@@ -101,5 +101,14 @@
   "calendar.eventsOn": "መርሃ ግብሮች በ",
   "calendar.allDay": "ሙሉ ቀን",
   "calendar.continuous": "ተከታታይ",
-  "calendar.dailyWindow": "የዕለት መስኮት"
+  "calendar.dailyWindow": "የዕለት መስኮት",
+  "dashboard.today": "ዛሬ",
+  "dashboard.waiting": "የማስያዣ ጥያቄዎች ውሳኔ እየጠበቁ ናቸው",
+  "dashboard.review": "ጥያቄዎችን ተመልከት",
+  "dashboard.hallsToday": "የዛሬ የአዳራሽ አጠቃቀም",
+  "dashboard.freeAllDay": "ቀኑን ሙሉ ክፍት",
+  "dashboard.byStatus": "ማስያዣዎች በሁኔታ",
+  "dashboard.members": "አባላት እና አባል ያልሆኑ",
+  "dashboard.nothingToday": "ዛሬ በማንኛውም አዳራሽ የተያዘ ቀጠሮ የለም።",
+  "nav.generalSettings": "አጠቃላይ ቅንብሮች"
 }

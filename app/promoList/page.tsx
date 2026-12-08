@@ -61,6 +61,8 @@ export default function PromoCodeListPage() {
       data={data}
       loading={loading}
       onDownloadPdf
+      addHref="/promoCreate"
+      addLabel="Add promo code"
       rowKey={(row) => row.id}
     />
   );
