@@ -37,7 +37,7 @@ export function AppSidebar() {
           <HallMark className="h-9 w-9 shrink-0" />
           <div className="min-w-0 leading-tight">
             <span className="block truncate text-base font-semibold text-white">{t('app.name')}</span>
-            <span className="block truncate text-[13px] text-sidebar-foreground/60">{settings.organizationName}</span>
+            <span className="block truncate text-xs text-sidebar-foreground/60">{settings.organizationName}</span>
           </div>
         </div>
         <button
@@ -64,7 +64,7 @@ export function AppSidebar() {
                     href={only.href}
                     title={collapsed ? t(group.labelKey) : undefined}
                     className={cn(
-                      'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium transition-colors duration-150',
+                      'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150',
                       isActiveGroup ? 'bg-white/[0.08] text-white' : 'text-sidebar-foreground/80 hover:bg-white/5 hover:text-white'
                     )}
                   >
@@ -79,7 +79,7 @@ export function AppSidebar() {
                 <button
                   onClick={() => toggleGroup(group.labelKey)}
                   className={cn(
-                    'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium transition-colors duration-150',
+                    'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150',
                     isActiveGroup ? 'text-white' : 'text-sidebar-foreground/80 hover:bg-white/5 hover:text-white'
                   )}
                 >
@@ -107,7 +107,7 @@ export function AppSidebar() {
                               <Link
                                 href={link.href}
                                 className={cn(
-                                  'relative block rounded-md px-2.5 py-2 text-[15px] transition-colors duration-150',
+                                  'relative block rounded-md px-2.5 py-2 text-sm transition-colors duration-150',
                                   active
                                     ? 'bg-white/[0.08] font-medium text-white before:absolute before:-start-[13px] before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-sidebar-accent'
                                     : 'text-sidebar-foreground/70 hover:bg-white/5 hover:text-white'
