@@ -145,7 +145,7 @@ export default function ScheduleCreatePage() {
   };
 
   return (
-    <Card className="mx-auto max-w-2xl animate-fade-in-up">
+    <Card className="mx-auto max-w-3xl animate-fade-in-up">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <CalendarClock className="h-5 w-5 text-primary" />

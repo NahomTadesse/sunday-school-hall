@@ -69,7 +69,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: ['var(--font-body)', 'var(--font-ethiopic)', 'ui-sans-serif', 'system-ui'],
-        display: ['var(--font-display)', 'var(--font-ethiopic)', 'ui-sans-serif', 'system-ui'],
+        display: ['var(--font-body)', 'var(--font-ethiopic)', 'ui-sans-serif', 'system-ui'],
       },
       keyframes: {
         'accordion-down': { from: { height: '0' }, to: { height: 'var(--radix-accordion-content-height)' } },

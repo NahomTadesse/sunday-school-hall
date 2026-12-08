@@ -249,7 +249,7 @@ export default function BookVenuePage() {
 
   return (
     <>
-      <Card className="mx-auto max-w-3xl animate-fade-in-up">
+      <Card className="mx-auto max-w-4xl animate-fade-in-up">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CalendarPlus className="h-5 w-5 text-primary" />
@@ -423,7 +423,7 @@ export default function BookVenuePage() {
         </CardContent>
       </Card>
 
-      <Card className="mx-auto mt-6 max-w-3xl animate-fade-in-up">
+      <Card className="mx-auto mt-6 max-w-4xl animate-fade-in-up">
         <CardHeader>
           <CardTitle className="text-base">
             Availability{selectedHallName ? ` – ${selectedHallName}` : ' – all halls'}

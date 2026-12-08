@@ -64,7 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
         <main className="flex-1 overflow-y-auto p-5 sm:p-8">
-          <div className="mx-auto w-full max-w-6xl">
+          <div className="mx-auto w-full max-w-7xl 2xl:max-w-[96rem]">
             <PageTransition>{children}</PageTransition>
           </div>
         </main>

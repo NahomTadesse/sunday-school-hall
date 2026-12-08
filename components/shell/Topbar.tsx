@@ -47,7 +47,7 @@ export function Topbar() {
     <>
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b bg-background/85 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:px-8">
         <div className="min-w-0">
-          <h1 className="truncate font-display text-xl font-semibold tracking-tight">{t(pageTitleKey(pathname))}</h1>
+          <h1 className="truncate text-xl font-semibold tracking-tight 2xl:text-2xl">{t(pageTitleKey(pathname))}</h1>
         </div>
 
         <div className="flex items-center gap-2">
