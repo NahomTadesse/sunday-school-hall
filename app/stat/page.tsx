@@ -6,12 +6,15 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Inbox } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ManagementReport } from '@/components/reports/ManagementReport';
 import { CalendarLegend, type CalendarEvent } from '@/components/shared/MonthCalendar';
 import { DayRuler, type RulerHall } from '@/components/shared/DayRuler';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { getAccessToken } from '@/app/utils/auth';
 import { API_BASE, handleUnauthorized } from '@/lib/api';
 import { fetchCalendarEvents } from '@/lib/events';
+import { formatEthiopian } from '@/lib/ethiopian';
 
 interface Summary {
   totalBookings?: number;
@@ -91,7 +94,13 @@ export default function StatsPage() {
   const pending = summary.pendingBookings || 0;
 
   return (
-    <div className="space-y-6">
+    <Tabs defaultValue="today" className="space-y-6">
+      <TabsList>
+        <TabsTrigger value="today">{t('dashboard.today')}</TabsTrigger>
+        <TabsTrigger value="reports">Reports</TabsTrigger>
+      </TabsList>
+
+      <TabsContent value="today" className="space-y-6">
       {pending > 0 && (
         <Link
           href="/booked"
@@ -116,6 +125,7 @@ export default function StatsPage() {
           <div>
             <p className="text-sm text-muted-foreground">{t('dashboard.hallsToday')}</p>
             <CardTitle className="mt-1 text-2xl">{todayLabel}</CardTitle>
+            <p className="mt-1 text-sm text-muted-foreground">{formatEthiopian(today, locale === 'am')}</p>
           </div>
           <CalendarLegend />
         </CardHeader>
@@ -177,6 +187,11 @@ export default function StatsPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+      </TabsContent>
+
+      <TabsContent value="reports">
+        <ManagementReport />
+      </TabsContent>
+    </Tabs>
   );
 }

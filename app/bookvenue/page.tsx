@@ -16,6 +16,7 @@ import { handleUnauthorized } from '@/lib/api';
 import { RequiredMark } from '@/components/shared/RequiredMark';
 import { CalendarLegend, MonthCalendar, type CalendarEvent } from '@/components/shared/MonthCalendar';
 import { fetchCalendarEvents } from '@/lib/events';
+import { formatEthiopian } from '@/lib/ethiopian';
 
 const API_BASE = 'https://hall-api.hohitebirhan.com/api/v1';
 const phoneNumberRegex = /^(?:\+251|\b251)\d{9}|\b(?:09|07)\d{8}\b(?![-.,])[^-.,]*$/;
@@ -342,6 +343,9 @@ export default function BookVenuePage() {
                   }}
                   required
                 />
+                {selectedDate && !isNaN(new Date(selectedDate).getTime()) && (
+                  <p className="text-xs text-muted-foreground">Ethiopian date: {formatEthiopian(new Date(selectedDate))}</p>
+                )}
                 {dateError && <p className="text-xs text-destructive">{dateError}</p>}
               </div>
 
@@ -361,6 +365,9 @@ export default function BookVenuePage() {
                   }}
                   required
                 />
+                {endDate && !isNaN(new Date(endDate).getTime()) && (
+                  <p className="text-xs text-muted-foreground">Ethiopian date: {formatEthiopian(new Date(endDate))}</p>
+                )}
                 {endDateError && <p className="text-xs text-destructive">{endDateError}</p>}
               </div>
             </div>

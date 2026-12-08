@@ -7,6 +7,17 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { CalendarSystemToggle } from '@/components/shared/CalendarSystemToggle';
+import { useCalendarSystem } from '@/lib/useCalendarSystem';
+import { useLanguage } from '@/contexts/LanguageContext';
+import {
+  ETH_WEEKDAYS_AM,
+  addEthMonths,
+  ethMonthName,
+  formatEthiopianLong,
+  startOfEthMonth,
+  toEthiopian,
+} from '@/lib/ethiopian';
 
 export interface CalendarEvent {
   id: string;
@@ -128,61 +139,68 @@ export function MonthCalendar({
   dailyWindowLabel?: string;
 }) {
   const today = useMemo(() => new Date(), []);
-  const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+  const [system] = useCalendarSystem();
+  const eth = system === 'ethiopian';
+  const am = useLanguage().locale === 'am';
+  // any date inside the month that is shown
+  const [anchor, setAnchor] = useState<Date>(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState<Date>(today);
 
-  const weekdays = weekdayLabels ?? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weekdays = eth
+    ? (am ? ETH_WEEKDAYS_AM : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+    : (weekdayLabels ?? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 
-  const monthLabel = cursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const first = eth ? startOfEthMonth(anchor) : new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  const ethAnchor = toEthiopian(first);
+
+  const monthLabel = eth
+    ? `${ethMonthName(ethAnchor.m, am)} ${ethAnchor.y}`
+    : first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
   const days = useMemo(() => {
-    const year = cursor.getFullYear();
-    const month = cursor.getMonth();
-    const firstOfMonth = new Date(year, month, 1);
-    const startOffset = firstOfMonth.getDay();
-    const gridStart = new Date(year, month, 1 - startOffset);
+    const gridStart = new Date(first.getFullYear(), first.getMonth(), first.getDate() - first.getDay());
+    return Array.from({ length: 42 }, (_, i) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i));
+  }, [first.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    return Array.from({ length: 42 }, (_, i) => {
-      const date = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
-      return date;
-    });
-  }, [cursor]);
+  const inShownMonth = (d: Date) => (eth ? toEthiopian(d).m === ethAnchor.m : d.getMonth() === first.getMonth());
+  const shift = (delta: number) => setAnchor(eth ? addEthMonths(first, delta) : new Date(first.getFullYear(), first.getMonth() + delta, 1));
+  // the other calendar, as a quiet second line under the month name
+  const lastOfMonth = days.filter(inShownMonth).slice(-1)[0] ?? first;
+  const monthSub = eth
+    ? `${first.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${lastOfMonth.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+    : undefined;
 
   const eventsForSelected = events.filter((e) => eventCoversDay(e, selectedDay)).sort(byTimeOfDay);
 
   return (
     <TooltipProvider delayDuration={150}>
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">{monthLabel}</h3>
-        <div className="flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const now = new Date();
-              setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
-              setSelectedDay(now);
-            }}
-          >
-            {todayLabel ?? 'Today'}
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-display text-lg font-semibold">{monthLabel}</h3>
+          {monthSub && <p className="text-xs text-muted-foreground">{monthSub}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <CalendarSystemToggle />
+          <div className="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const now = new Date();
+                setAnchor(new Date(now.getFullYear(), now.getMonth(), 1));
+                setSelectedDay(now);
+              }}
+            >
+              {todayLabel ?? 'Today'}
+            </Button>
+            <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => shift(-1)} aria-label="Previous month">
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => shift(1)} aria-label="Next month">
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -196,7 +214,7 @@ export function MonthCalendar({
 
       <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border">
         {days.map((day, i) => {
-          const inMonth = day.getMonth() === cursor.getMonth();
+          const inMonth = inShownMonth(day);
           const isToday = isSameDay(day, today);
           const isSelected = isSameDay(day, selectedDay);
           const dayEvents = events.filter((e) => eventCoversDay(e, day)).sort(byTimeOfDay);
@@ -206,7 +224,7 @@ export function MonthCalendar({
               key={i}
               onClick={() => setSelectedDay(day)}
               className={cn(
-                'flex min-h-[76px] flex-col items-start gap-1 bg-background p-1.5 text-start transition-colors hover:bg-accent/60 sm:min-h-[92px] sm:p-2',
+                'relative flex min-h-[76px] flex-col items-start gap-1 bg-background p-1.5 text-start transition-colors hover:bg-accent/60 sm:min-h-[92px] sm:p-2',
                 !inMonth && 'bg-muted/30 text-muted-foreground/50',
                 isSelected && 'ring-2 ring-inset ring-primary'
               )}
@@ -217,8 +235,11 @@ export function MonthCalendar({
                   isToday && 'bg-primary text-primary-foreground font-semibold'
                 )}
               >
-                {day.getDate()}
+                {eth ? toEthiopian(day).d : day.getDate()}
               </span>
+              {eth && (
+                <span className="absolute end-1.5 top-1.5 text-[10px] text-muted-foreground/70 tabular-nums">{day.getDate()}</span>
+              )}
               <div className="flex w-full flex-1 flex-col gap-0.5 overflow-hidden">
                 {dayEvents.slice(0, 2).map((e) => (
                   <EventTooltip key={e.id} event={e}>
@@ -251,7 +272,9 @@ export function MonthCalendar({
       <div className="rounded-lg border p-4">
         <h4 className="mb-3 text-sm font-semibold">
           {eventsOnLabel ?? 'Schedules on'}{' '}
-          {selectedDay.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+          {eth
+            ? `${formatEthiopianLong(selectedDay, am)} (${selectedDay.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })})`
+            : selectedDay.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
         </h4>
         {eventsForSelected.length > 0 ? (
           <ul className="space-y-2">
