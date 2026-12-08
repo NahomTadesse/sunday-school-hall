@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Cookies from 'js-cookie';
+import { HallMark } from '@/components/shared/HallMark';
 import { toast } from 'sonner';
 import { Building2, Camera, Check, KeyRound, Pencil, Plus, Sliders, Trash2, User, Wrench, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -274,7 +275,57 @@ function PreferencesTab() {
 
 /* ---------------------------------------------------------------- Organization */
 function OrganizationTab() {
-  const { settings, isAdmin, reload } = useSettings();
+  const { settings, isAdmin, reload, logoUrl, reloadLogo } = useSettings();
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInput = useRef<HTMLInputElement>(null);
+
+  const onLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return toast.error('Choose an image file (PNG, JPG, WebP or SVG).');
+    setLogoBusy(true);
+    try {
+      let upload: Blob = file;
+      let name = file.name;
+      if (file.type !== 'image/svg+xml') {
+        // keep it light: fit inside 512px, PNG so transparency survives
+        const bmp = await createImageBitmap(file);
+        const k = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * k);
+        c.height = Math.round(bmp.height * k);
+        c.getContext('2d')?.drawImage(bmp, 0, 0, c.width, c.height);
+        upload = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('blob'))), 'image/png'));
+        name = 'logo.png';
+      }
+      const form = new FormData();
+      form.append('file', upload, name);
+      const raw = Cookies.get('userData');
+      const token = raw ? JSON.parse(raw)?.access_token : null;
+      const res = await fetch(`${API_BASE}/settings/logo`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json?.success !== false) {
+        toast.success(json?.message || 'Logo saved.');
+        reloadLogo();
+      } else toast.error(res.status === 403 ? 'Only administrators can change the logo.' : json?.message || 'Could not save the logo.');
+    } catch {
+      toast.error('That image could not be read. Try another one.');
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+
+  const removeLogo = async () => {
+    setLogoBusy(true);
+    const r = await api('/settings/logo', 'DELETE');
+    setLogoBusy(false);
+    if (r.ok) {
+      toast.success(r.message || 'Logo removed.');
+      reloadLogo();
+    } else toast.error(r.message || 'Could not remove the logo.');
+  };
+
   const [form, setForm] = useState({ ...settings, openingHour: String(settings.openingHour), closingHour: String(settings.closingHour) });
   const [saving, setSaving] = useState(false);
 
@@ -305,6 +356,27 @@ function OrganizationTab() {
         </p>
       </CardHeader>
       <CardContent>
+        <div className="mb-6 flex flex-wrap items-center gap-4 rounded-lg border p-4">
+          <HallMark className="h-16 w-16" />
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Logo</p>
+            <p className="text-xs text-muted-foreground">Used in the sidebar, on the sign-in page and as the browser tab icon. A square PNG or SVG works best.</p>
+            {isAdmin && (
+              <div className="flex flex-wrap gap-2">
+                <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={onLogo} aria-label="Choose a logo" />
+                <Button type="button" size="sm" variant="outline" className="gap-1.5" loading={logoBusy} onClick={() => logoInput.current?.click()}>
+                  <Camera className="h-4 w-4" />
+                  {logoUrl ? 'Change logo' : 'Upload logo'}
+                </Button>
+                {logoUrl && (
+                  <Button type="button" size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={logoBusy} onClick={removeLogo}>
+                    Use default
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
         <form onSubmit={save} className="space-y-5">
           <fieldset disabled={!isAdmin} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">

@@ -40,11 +40,14 @@ interface Ctx {
   isAdmin: boolean;
   /** Object URL of the profile picture, or null when the user has none. */
   avatarUrl: string | null;
+  /** Object URL of the organisation logo, or null to use the built-in mark. */
+  logoUrl: string | null;
+  reloadLogo: () => void;
   reload: () => void;
   reloadAvatar: () => void;
 }
 
-const SettingsContext = createContext<Ctx>({ settings: DEFAULTS, profile: null, isAdmin: false, avatarUrl: null, reload: () => {}, reloadAvatar: () => {} });
+const SettingsContext = createContext<Ctx>({ settings: DEFAULTS, profile: null, isAdmin: false, avatarUrl: null, logoUrl: null, reloadLogo: () => {}, reload: () => {}, reloadAvatar: () => {} });
 
 function authHeader(): Record<string, string> {
   const raw = Cookies.get('userData');
@@ -59,6 +62,35 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const lastUrl = useRef<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const lastLogo = useRef<string | null>(null);
+
+  // The logo is public, so the login page shows it too. Also becomes the browser tab icon.
+  const reloadLogo = useCallback(() => {
+    fetch(`${API_BASE}/public/logo`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((blob) => {
+        if (lastLogo.current) URL.revokeObjectURL(lastLogo.current);
+        lastLogo.current = blob ? URL.createObjectURL(blob) : null;
+        setLogoUrl(lastLogo.current);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    reloadLogo();
+  }, [reloadLogo]);
+
+  useEffect(() => {
+    const href = logoUrl || '/favicon.svg';
+    for (const rel of ['icon', 'apple-touch-icon']) {
+      document.querySelectorAll(`link[rel="${rel}"]`).forEach((n) => n.remove());
+      const link = document.createElement('link');
+      link.rel = rel;
+      link.href = href;
+      document.head.appendChild(link);
+    }
+  }, [logoUrl]);
 
   // The picture needs the sign-in token, so it is fetched as a blob and shown through an object URL.
   const reloadAvatar = useCallback(() => {
@@ -107,7 +139,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     if (isAuthenticated) reload();
   }, [isAuthenticated, reload]);
 
-  const value = useMemo(() => ({ settings, profile, isAdmin: profile?.role === 'ADMIN', avatarUrl, reload, reloadAvatar }), [settings, profile, avatarUrl, reload, reloadAvatar]);
+  const value = useMemo(() => ({ settings, profile, isAdmin: profile?.role === 'ADMIN', avatarUrl, logoUrl, reloadLogo, reload, reloadAvatar }), [settings, profile, avatarUrl, logoUrl, reloadLogo, reload, reloadAvatar]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 
