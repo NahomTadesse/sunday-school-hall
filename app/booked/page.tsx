@@ -1,5 +1,6 @@
 'use client';
 
+import { AddButton } from '@/components/shared/AddButton';
 import { useEffect, useMemo, useState } from 'react';
 import Cookies from 'js-cookie';
 import { toast } from 'sonner';
@@ -248,7 +249,10 @@ export default function BookedPage() {
       <Card className="animate-fade-in-up">
         <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
           <CardTitle>Booking Requests</CardTitle>
-          <Badge>Total: {filteredBookings.length} Bookings</Badge>
+          <div className="flex items-center gap-3">
+            <Badge>Total: {filteredBookings.length} Bookings</Badge>
+            <AddButton href="/bookvenue">New booking</AddButton>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

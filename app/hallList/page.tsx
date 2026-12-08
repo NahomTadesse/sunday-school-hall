@@ -1,5 +1,6 @@
 'use client';
 
+import { AddButton } from '@/components/shared/AddButton';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpDown, Download, Search } from 'lucide-react';
 import jsPDF from 'jspdf';
@@ -109,10 +110,13 @@ export default function HallListPage() {
     <Card className="animate-fade-in-up">
       <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
         <CardTitle>{t('hall.report')}</CardTitle>
-        <Button variant="outline" size="sm" onClick={downloadPDF} className="gap-1.5">
-          <Download className="h-4 w-4" />
-          {t('common.download')}
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={downloadPDF} className="gap-1.5">
+            <Download className="h-4 w-4" />
+            {t('common.download')}
+          </Button>
+          <AddButton href="/createHall">Add hall</AddButton>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="relative max-w-sm">

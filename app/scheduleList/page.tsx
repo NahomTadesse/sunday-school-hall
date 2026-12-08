@@ -1,5 +1,6 @@
 'use client';
 
+import { AddButton } from '@/components/shared/AddButton';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Cookies from 'js-cookie';
 import dayjs from 'dayjs';
@@ -381,6 +382,7 @@ export default function ScheduleListPage() {
               <Download className="h-4 w-4" />
               Download
             </Button>
+            <AddButton href="/scheduleCreate">Add schedule</AddButton>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">

@@ -1,5 +1,6 @@
 'use client';
 
+import { AddButton } from '@/components/shared/AddButton';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, LayoutList } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,8 +51,11 @@ export default function ScheduleCalendarPage() {
           <CalendarDays className="h-5 w-5 text-primary" />
           {t('nav.scheduleCalendar')}
         </CardTitle>
-        <div className="w-full sm:w-56">
-          <Select options={hallOptions} value={hall} onValueChange={setHall} />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="w-full sm:w-56">
+            <Select options={hallOptions} value={hall} onValueChange={setHall} />
+          </div>
+          <AddButton href="/scheduleCreate">Add schedule</AddButton>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">

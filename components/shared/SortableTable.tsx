@@ -1,5 +1,6 @@
 'use client';
 
+import { AddButton } from '@/components/shared/AddButton';
 import { useMemo, useState } from 'react';
 import { ArrowUpDown, Download, Search } from 'lucide-react';
 import jsPDF from 'jspdf';
@@ -24,6 +25,8 @@ export function SortableTable<T extends Record<string, any>>({
   searchPlaceholder = 'Search by any field...',
   emptyLabel = 'Nothing found',
   onDownloadPdf,
+  addHref,
+  addLabel,
   rowKey,
 }: {
   title: string;
@@ -33,6 +36,9 @@ export function SortableTable<T extends Record<string, any>>({
   searchPlaceholder?: string;
   emptyLabel?: string;
   onDownloadPdf?: boolean;
+  /** Page that creates a new row; shows an Add button in the header. */
+  addHref?: string;
+  addLabel?: string;
   rowKey: (row: T) => string | number;
 }) {
   const [search, setSearch] = useState('');
@@ -76,12 +82,15 @@ export function SortableTable<T extends Record<string, any>>({
     <Card className="animate-fade-in-up">
       <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
         <CardTitle>{title}</CardTitle>
-        {onDownloadPdf && (
-          <Button variant="outline" size="sm" onClick={downloadPDF} className="gap-1.5">
-            <Download className="h-4 w-4" />
-            Download
-          </Button>
-        )}
+        <div className="flex gap-2">
+          {onDownloadPdf && (
+            <Button variant="outline" size="sm" onClick={downloadPDF} className="gap-1.5">
+              <Download className="h-4 w-4" />
+              Download
+            </Button>
+          )}
+          {addHref && <AddButton href={addHref}>{addLabel ?? 'Add'}</AddButton>}
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="relative max-w-sm">
