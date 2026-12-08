@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Cookies from 'js-cookie';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
@@ -13,6 +13,9 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, type SelectOption } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { handleUnauthorized } from '@/lib/api';
+import { RequiredMark } from '@/components/shared/RequiredMark';
+import { CalendarLegend, MonthCalendar, type CalendarEvent } from '@/components/shared/MonthCalendar';
+import { fetchCalendarEvents } from '@/lib/events';
 
 const API_BASE = 'https://hall-api.hohitebirhan.com/api/v1';
 const phoneNumberRegex = /^(?:\+251|\b251)\d{9}|\b(?:09|07)\d{8}\b(?![-.,])[^-.,]*$/;
@@ -31,10 +34,13 @@ interface DayOption {
   memberPrice: number;
 }
 
+/** "2026-12-08T09:00" (datetime-local) -> "2026-12-08T09:00:00": the wall-clock time the user typed, no timezone shift. */
+const toLocalIso = (v: string) => (v.length === 16 ? `${v}:00` : v);
+
 export default function BookVenuePage() {
   const [fullName, setFullName] = useState('');
   const [fullNameError, setFullNameError] = useState('');
-  const [selectedDay, setSelectedDay] = useState<DayOption | null>(null);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [selectedDate, setSelectedDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -43,7 +49,6 @@ export default function BookVenuePage() {
   const [altPhoneError, setAltPhoneError] = useState('');
   const [email, setEmail] = useState('');
   const [specialRequests, setSpecialRequests] = useState('');
-  const [price, setPrice] = useState('');
   const [isMember, setIsMember] = useState(false);
   const [hallId, setHallId] = useState('');
   const [halls, setHalls] = useState<Hall[]>([]);
@@ -58,6 +63,15 @@ export default function BookVenuePage() {
   const [modalOpened, setModalOpened] = useState(false);
   const [dateError, setDateError] = useState('');
   const [endDateError, setEndDateError] = useState('');
+
+  // The day of the week is taken from the start date: the user can no longer pick a day that does not match the date.
+  const selectedDay: DayOption | null = useMemo(() => {
+    if (!selectedDate) return null;
+    const weekday = dayjs(selectedDate).format('dddd').toLowerCase();
+    return daysOfWeek.find((d) => String(d.label).toLowerCase() === weekday) ?? null;
+  }, [selectedDate, daysOfWeek]);
+  const price = selectedDay ? String(isMember ? selectedDay.memberPrice : selectedDay.basePrice) : '';
+  const hasTerms = selectedTerms.length > 0;
 
   const validatePhone = (phone: string) => !phone || phoneNumberRegex.test(phone);
   const validateFullName = (name: string) => !name || nameRegex.test(name);
@@ -110,6 +124,7 @@ export default function BookVenuePage() {
       } catch {}
     };
 
+    fetchCalendarEvents().then(setCalendarEvents).catch(() => {});
     fetchHalls();
     fetchDaysOfWeek();
     fetchPromoCodes();
@@ -120,22 +135,23 @@ export default function BookVenuePage() {
     if (selectedHall) {
       setHallId(value);
       setSelectedTerms(selectedHall.terms || []);
-    }
-  };
-
-  const handleDayChange = (value: string) => {
-    const selected = daysOfWeek.find((day) => day.value === value);
-    if (selected) {
-      setSelectedDay(selected);
-      setPrice(String(isMember ? selected.memberPrice : selected.basePrice));
+      setTermsAccepted(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!fullName || !selectedDay || !phoneNumber || !email || !hallId || !termsAccepted || !selectedDate || !endDate) {
-      toast.error('Please fill in all required fields and accept the terms.');
+    if (!fullName || !phoneNumber || !email || !hallId || !selectedDate || !endDate || !purpose || !eventName) {
+      toast.error('Please fill in all required fields.');
+      return;
+    }
+    if (hasTerms && !termsAccepted) {
+      toast.error('Please accept the terms and conditions.');
+      return;
+    }
+    if (!selectedDay) {
+      toast.error('No price is set for the weekday of the selected date. Please contact the administrator.');
       return;
     }
     if (!validateFullName(fullName)) {
@@ -169,8 +185,8 @@ export default function BookVenuePage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userData?.access_token}` },
         body: JSON.stringify({
           hallId,
-          startDateTime: new Date(selectedDate).toISOString(),
-          endDateTime: new Date(endDate).toISOString(),
+          startDateTime: toLocalIso(selectedDate),
+          endDateTime: toLocalIso(endDate),
           customerName: fullName,
           email,
           phone: phoneNumber,
@@ -194,7 +210,6 @@ export default function BookVenuePage() {
       if (response.ok && data?.success !== false) {
         toast.success(data?.message || 'Booking created successfully.');
         setFullName('');
-        setSelectedDay(null);
         setSelectedDate('');
         setEndDate('');
         setPhoneNumber('');
@@ -207,7 +222,6 @@ export default function BookVenuePage() {
         setTermsAccepted(false);
         setPurpose('');
         setEventName('');
-        setPrice('');
       } else {
         toast.error(`Error: ${data?.message}`);
       }
@@ -217,6 +231,19 @@ export default function BookVenuePage() {
       setLoading(false);
     }
   };
+
+  const selectedHallName = halls.find((h) => h.id === hallId)?.name;
+  const hallEvents = useMemo(
+    () => (selectedHallName ? calendarEvents.filter((e) => e.subtitle === selectedHallName) : calendarEvents),
+    [calendarEvents, selectedHallName]
+  );
+  const clash = useMemo(() => {
+    if (!selectedDate || !endDate) return null;
+    const start = new Date(selectedDate);
+    const end = new Date(endDate);
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) return null;
+    return hallEvents.find((e) => e.start < end && e.end > start) ?? null;
+  }, [hallEvents, selectedDate, endDate]);
 
   const hallOptions: SelectOption[] = halls.map((h) => ({ value: h.id, label: h.name }));
 
@@ -233,7 +260,7 @@ export default function BookVenuePage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="fullName">Full Name</Label>
+                <Label htmlFor="fullName">Full Name<RequiredMark /></Label>
                 <Input
                   id="fullName"
                   value={fullName}
@@ -247,23 +274,12 @@ export default function BookVenuePage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Select Hall</Label>
+                <Label>Select Hall<RequiredMark /></Label>
                 <Select options={hallOptions} placeholder="Choose a hall" value={hallId} onValueChange={handleHallChange} required />
               </div>
 
               <div className="space-y-1.5">
-                <Label>Select Day of the Week</Label>
-                <Select
-                  options={daysOfWeek}
-                  placeholder="Select a day"
-                  value={selectedDay?.value || ''}
-                  onValueChange={handleDayChange}
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="phoneNumber">Phone Number</Label>
+                <Label htmlFor="phoneNumber">Phone Number<RequiredMark /></Label>
                 <Input
                   id="phoneNumber"
                   value={phoneNumber}
@@ -290,7 +306,7 @@ export default function BookVenuePage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">Email<RequiredMark /></Label>
                 <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
               </div>
 
@@ -300,22 +316,22 @@ export default function BookVenuePage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="price">Price for the selected day</Label>
-                <Input id="price" disabled value={price} />
+                <Label htmlFor="price">Price{selectedDay ? ` (${dayjs(selectedDate).format('dddd')})` : ''}</Label>
+                <Input id="price" disabled value={price} placeholder="Pick a start date to see the price" />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="purpose">Purpose of Booking</Label>
+                <Label htmlFor="purpose">Purpose of Booking<RequiredMark /></Label>
                 <Input id="purpose" placeholder="e.g., Wedding, Conference" value={purpose} onChange={(e) => setPurpose(e.target.value)} required />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="eventName">Event Name</Label>
+                <Label htmlFor="eventName">Event Name<RequiredMark /></Label>
                 <Input id="eventName" value={eventName} onChange={(e) => setEventName(e.target.value)} required />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="startDate">Start Date & Time</Label>
+                <Label htmlFor="startDate">Start Date & Time<RequiredMark /></Label>
                 <Input
                   id="startDate"
                   type="datetime-local"
@@ -330,7 +346,7 @@ export default function BookVenuePage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="endDate">End Date & Time</Label>
+                <Label htmlFor="endDate">End Date & Time<RequiredMark /></Label>
                 <Input
                   id="endDate"
                   type="datetime-local"
@@ -349,9 +365,36 @@ export default function BookVenuePage() {
               </div>
             </div>
 
-            <Button type="button" variant="outline" onClick={() => setModalOpened(true)}>
-              View Terms
-            </Button>
+            {clash && (
+              <p className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
+                This time overlaps an existing {clash.type === 'BOOKING' ? 'booking' : 'schedule'} (
+                {clash.start.toLocaleString()} – {clash.end.toLocaleString()}). Please check the calendar below and choose a free time.
+              </p>
+            )}
+
+            {hallId && (
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={termsAccepted}
+                  disabled={!hasTerms}
+                  onCheckedChange={(checked) => setTermsAccepted(!!checked)}
+                />
+                <span>
+                  {hasTerms ? (
+                    <>
+                      I have read and accept the{' '}
+                      <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setModalOpened(true)}>
+                        terms and conditions
+                      </button>
+                      <RequiredMark />
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">No terms and conditions are set for this hall.</span>
+                  )}
+                </span>
+              </label>
+            )}
 
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
@@ -359,7 +402,6 @@ export default function BookVenuePage() {
                 onCheckedChange={(checked) => {
                   const isChecked = !!checked;
                   setIsMember(isChecked);
-                  setPrice(String(selectedDay ? (isChecked ? selectedDay.memberPrice : selectedDay.basePrice) : ''));
                 }}
               />
               I&apos;m a member
@@ -381,6 +423,21 @@ export default function BookVenuePage() {
         </CardContent>
       </Card>
 
+      <Card className="mx-auto mt-6 max-w-3xl animate-fade-in-up">
+        <CardHeader>
+          <CardTitle className="text-base">
+            Availability{selectedHallName ? ` – ${selectedHallName}` : ' – all halls'}
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Check the calendar before choosing a date. Accepted and pending bookings and schedules are shown.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <CalendarLegend />
+          <MonthCalendar events={hallEvents} />
+        </CardContent>
+      </Card>
+
       <Dialog open={modalOpened} onOpenChange={setModalOpened}>
         <DialogContent>
           <DialogHeader>
@@ -395,7 +452,7 @@ export default function BookVenuePage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setModalOpened(false)}>
-              Decline
+              Close
             </Button>
             <Button
               onClick={() => {

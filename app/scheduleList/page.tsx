@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Cookies from 'js-cookie';
+import dayjs from 'dayjs';
 import { toast } from 'sonner';
-import { ArrowUpDown, CalendarClock, CalendarDays, Download, MoreVertical, AlertCircle, Eye, Pencil, RefreshCw, LayoutList, Search } from 'lucide-react';
+import { AlertCircle, CalendarClock, CalendarDays, Check, Download, Eye, LayoutList, MoreVertical, Pencil, RefreshCw, Repeat, Search, StopCircle } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,446 +15,391 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SkeletonRows } from '@/components/ui/skeleton-row';
 import { Select, type SelectOption } from '@/components/ui/select';
+import { Pagination } from '@/components/ui/pagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FacilitiesPicker } from '@/components/shared/FacilitiesPicker';
-import { MonthCalendar, type CalendarEvent } from '@/components/shared/MonthCalendar';
+import { RequiredMark } from '@/components/shared/RequiredMark';
+import { CalendarLegend, MonthCalendar, type CalendarEvent } from '@/components/shared/MonthCalendar';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { handleUnauthorized } from '@/lib/api';
-import {
-  fmtDateTime,
-  fmtDateTimeNice,
-  formatApiDate,
-  formatApiTime,
-  getEnd,
-  getStart,
-  toApiTime,
-  toDateTimeLocalValue,
-  validateRange,
-  type ScheduleItem,
-} from '@/lib/schedule';
+import { API_BASE, handleUnauthorized } from '@/lib/api';
+import { fetchCalendarEvents } from '@/lib/events';
+import { parseApiTime, toApiTime } from '@/lib/schedule';
 
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-3 gap-3 py-2 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="col-span-2 break-words font-medium">{children ?? '—'}</dd>
-    </div>
-  );
+const PAGE_SIZE = 10;
+
+/** One row of GET /scheduler/list: ONE schedule (a whole series counts once), newest first. */
+interface ScheduleGroup {
+  key: string;
+  singleOccurrence: boolean;
+  title: string; // purpose
+  location: string; // hall name
+  recurrenceType: string;
+  startTime: string | number[] | null;
+  endTime: string | number[] | null;
+  days: string[];
+  firstOccurrence: string;
+  lastOccurrence: string;
+  occurrences: number;
+  upcoming: number;
+  nextOccurrence: string | null;
+  ongoing: boolean;
+  createdAt?: string;
+  hallId?: string;
+  status?: string;
+  requirements?: string[];
+  start?: string;
+  end?: string;
 }
-
-const fmtStamp = (v?: string) => {
-  if (!v) return '—';
-  const d = new Date(v);
-  return isNaN(d.getTime()) ? v : fmtDateTime(d);
-};
-
-const yesNo = (v?: boolean) => (v === undefined || v === null ? '—' : v ? 'Yes' : 'No');
-
-const API_BASE = 'https://hall-api.hohitebirhan.com/api/v1';
 
 interface Hall {
   id: string;
   name: string;
 }
 
-const UNEXPECTED_REQUIREMENT_OPTIONS = ['Projector', 'Microphone', 'Whiteboard', 'Chairs', 'Tables'].map((v) => ({
-  value: v,
-  label: v,
-}));
+interface Counts {
+  schedules: number;
+  upcomingScheduleDates: number;
+  bookings: { pending: number; confirmed: number; total: number };
+}
 
-// TODO: adjust to the statuses / endpoint your backend really uses.
-const SCHEDULE_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED'];
-const statusUrl = (id: string) => `${API_BASE}/scheduler/${id}/status`;
+const statusVariant: Record<string, 'default' | 'success' | 'destructive' | 'secondary' | 'warning'> = {
+  PENDING: 'warning',
+  CONFIRMED: 'success',
+  EXPIRED: 'secondary',
+  UNEXPECTED: 'destructive',
+};
 
-function getAuthHeader() {
+const REQUIREMENT_OPTIONS = [
+  { value: 'Tv', label: 'TV' },
+  { value: 'Projector', label: 'Projector' },
+];
+
+const hm = (v: ScheduleGroup['startTime']) => {
+  const t = parseApiTime(v);
+  return t ? `${String(t.h).padStart(2, '0')}:${String(t.m).padStart(2, '0')}` : '';
+};
+const day = (v?: string | null, fmt = 'ddd, MMM D, YYYY') => (v ? dayjs(v).format(fmt) : '—');
+const repeatLabel = (g: ScheduleGroup) =>
+  g.recurrenceType && g.recurrenceType !== 'NONE'
+    ? g.recurrenceType.charAt(0) + g.recurrenceType.slice(1).toLowerCase()
+    : 'One time';
+
+function authHeader(): Record<string, string> {
   const userDataString = Cookies.get('userData');
   const userData = userDataString ? JSON.parse(userDataString) : null;
   return { Authorization: `Bearer ${userData?.access_token}` };
 }
 
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-3 gap-3 py-2 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="col-span-2 break-words font-medium">{children || '—'}</dd>
+    </div>
+  );
+}
+
+/** Compact "when" cell: date on the first line, time + count on the second. */
+function When({ g }: { g: ScheduleGroup }) {
+  const time = `${hm(g.startTime)} – ${hm(g.endTime)}`;
+  if (g.singleOccurrence) {
+    return (
+      <div className="text-sm">
+        <div className="font-medium">{day(g.firstOccurrence)}</div>
+        <div className="text-xs text-muted-foreground">{time}</div>
+      </div>
+    );
+  }
+  return (
+    <div className="text-sm">
+      <div className="font-medium">
+        {repeatLabel(g)}
+        {g.days?.length ? ` · ${g.days.map((d) => d.slice(0, 3)).join(', ')}` : ''}
+        <span className="ms-1.5 text-xs font-normal text-muted-foreground">{time}</span>
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {g.occurrences} {g.occurrences === 1 ? 'date' : 'dates'}
+        {g.ongoing ? ' · repeats endlessly' : ` · ${day(g.firstOccurrence, 'MMM D')} → ${day(g.lastOccurrence, 'MMM D, YYYY')}`}
+        {g.nextOccurrence ? ` · next ${day(g.nextOccurrence, 'MMM D')}` : ''}
+      </div>
+    </div>
+  );
+}
+
 export default function ScheduleListPage() {
   const { t, locale } = useLanguage();
-  const intlLocale = locale === 'am' ? 'am-ET' : 'en-US';
-  const niceDate = (d: Date | null) => fmtDateTimeNice(d, intlLocale);
   const [halls, setHalls] = useState<Hall[]>([]);
-  const [selectedHallId, setSelectedHallId] = useState('');
-  const [scheduleData, setScheduleData] = useState<ScheduleItem[]>([]);
+  const [hallId, setHallId] = useState('');
+  const [groups, setGroups] = useState<ScheduleGroup[]>([]);
+  const [counts, setCounts] = useState<Counts | null>(null);
+  const [page, setPage] = useState(1); // 1-based in the UI, 0-based in the API
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<string | null>(null);
-  const [reversed, setReversed] = useState(false);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
 
-  const [detailsRow, setDetailsRow] = useState<ScheduleItem | null>(null);
-  const [editRow, setEditRow] = useState<ScheduleItem | null>(null);
-  const [editSaving, setEditSaving] = useState(false);
-  const [editStartDate, setEditStartDate] = useState('');
-  const [editStartTime, setEditStartTime] = useState('');
-  const [editEndDate, setEditEndDate] = useState('');
-  const [editEndTime, setEditEndTime] = useState('');
+  const [detailsRow, setDetailsRow] = useState<ScheduleGroup | null>(null);
+  const [editRow, setEditRow] = useState<ScheduleGroup | null>(null);
   const [editPurpose, setEditPurpose] = useState('');
   const [editRequirements, setEditRequirements] = useState<string[]>([]);
-  const [editHallId, setEditHallId] = useState('');
-  const [statusRow, setStatusRow] = useState<ScheduleItem | null>(null);
-  const [newStatus, setNewStatus] = useState('');
-  const [statusSaving, setStatusSaving] = useState(false);
-  const [postponeOpen, setPostponeOpen] = useState(false);
-  const [unexpectedOpen, setUnexpectedOpen] = useState(false);
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
-  const [newStartTime, setNewStartTime] = useState('');
-  const [newEndTime, setNewEndTime] = useState('');
-  const [unexpectedStartDate, setUnexpectedStartDate] = useState('');
-  const [unexpectedStartTime, setUnexpectedStartTime] = useState('');
-  const [unexpectedEndDate, setUnexpectedEndDate] = useState('');
-  const [unexpectedEndTime, setUnexpectedEndTime] = useState('');
-  const [unexpectedHallId, setUnexpectedHallId] = useState('');
-  const [purpose, setPurpose] = useState('');
-  const [requirements, setRequirements] = useState<string[]>([]);
+  const [editStartTime, setEditStartTime] = useState('');
+  const [editEndTime, setEditEndTime] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [endRow, setEndRow] = useState<ScheduleGroup | null>(null);
+  const [endFrom, setEndFrom] = useState('');
+  const [postponeRow, setPostponeRow] = useState<ScheduleGroup | null>(null);
+  const [newStart, setNewStart] = useState('');
+  const [newEnd, setNewEnd] = useState('');
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [blockHallId, setBlockHallId] = useState('');
+  const [blockDate, setBlockDate] = useState('');
+  const [blockStartTime, setBlockStartTime] = useState('');
+  const [blockEndTime, setBlockEndTime] = useState('');
+  const [blockPurpose, setBlockPurpose] = useState('');
 
-  const fetchAllSchedules = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/scheduler`, { headers: getAuthHeader() });
-      if (response.status === 401 || response.status === 403) {
+      const qs = new URLSearchParams({ page: String(page - 1), size: String(PAGE_SIZE) });
+      if (hallId) qs.set('hallId', hallId);
+      const countQs = hallId ? `?hallId=${hallId}` : '';
+      const [listRes, countRes] = await Promise.all([
+        fetch(`${API_BASE}/scheduler/list?${qs}`, { headers: authHeader() }),
+        fetch(`${API_BASE}/scheduler/counts${countQs}`, { headers: authHeader() }),
+      ]);
+      if ([listRes.status, countRes.status].some((s) => s === 401 || s === 403)) {
         handleUnauthorized();
         return;
       }
-      const data = await response.json();
-      setScheduleData(Array.isArray(data) ? data : data.schedules || data.data || []);
+      const list = await listRes.json();
+      setGroups(list?.data?.items ?? []);
+      setTotalPages(Math.max(1, list?.data?.totalPages ?? 1));
+      setTotalItems(list?.data?.totalItems ?? 0);
+      const c = await countRes.json().catch(() => null);
+      setCounts(c?.data ?? null);
     } catch (error) {
       console.error('Error fetching schedules:', error);
-      setScheduleData([]);
+      setGroups([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, hallId]);
 
   useEffect(() => {
-    const fetchHalls = async () => {
-      try {
-        const response = await fetch(`${API_BASE}/hall`, { headers: getAuthHeader() });
-        if (response.status === 401 || response.status === 403) {
-          handleUnauthorized();
-          return;
-        }
-        setHalls(await response.json());
-      } catch (error) {
-        console.error('Error fetching halls:', error);
-      }
-    };
-    fetchHalls();
-    fetchAllSchedules();
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/hall`, { headers: authHeader() })
+      .then((r) => (r.status === 401 || r.status === 403 ? (handleUnauthorized(), []) : r.json()))
+      .then(setHalls)
+      .catch(() => {});
+    fetchCalendarEvents().then(setEvents).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (!selectedHallId) return;
-    const fetchSchedules = async () => {
-      setLoading(true);
-      try {
-        const response = await fetch(`${API_BASE}/scheduler/${selectedHallId}`, { headers: getAuthHeader() });
-        if (response.status === 401 || response.status === 403) {
-          handleUnauthorized();
-          return;
-        }
-        const data = await response.json();
-        setScheduleData(Array.isArray(data) ? data : data?.data || []);
-      } catch (error) {
-        console.error('Error fetching schedules:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchSchedules();
-  }, [selectedHallId]);
+  const hallOptions: SelectOption[] = [{ value: '', label: 'All halls' }, ...halls.map((h) => ({ value: h.id, label: h.name }))];
 
   const rows = useMemo(() => {
-    const query = search.toLowerCase();
-    let filtered = scheduleData.filter((row) =>
-      [
-        fmtDateTime(getStart(row)),
-        fmtDateTime(getEnd(row)),
-        row.purpose,
-        row.requirements?.join(', '),
-        row.hall?.name,
-        row.status,
-      ]
-        .filter(Boolean)
-        .some((v) => v!.toString().toLowerCase().includes(query))
+    const q = search.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.filter((g) =>
+      [g.title, g.location, g.status, g.recurrenceType, g.requirements?.join(' ')].some((v) => v?.toLowerCase().includes(q))
     );
-    if (sortBy) {
-      const sortValue = (r: ScheduleItem): string | number => {
-        if (sortBy === 'startTime') return getStart(r)?.getTime() ?? 0;
-        if (sortBy === 'endTime') return getEnd(r)?.getTime() ?? 0;
-        if (sortBy === 'hall.name') return r.hall?.name ?? '';
-        return String((r as any)[sortBy] ?? '');
-      };
-      filtered = [...filtered].sort((a, b) => {
-        const av = sortValue(a);
-        const bv = sortValue(b);
-        const cmp =
-          typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv));
-        return reversed ? -cmp : cmp;
+  }, [groups, search]);
+
+  const hallName = halls.find((h) => h.id === hallId)?.name;
+  const calendarEvents = useMemo(
+    () => (hallName ? events.filter((e) => e.subtitle === hallName) : events),
+    [events, hallName]
+  );
+
+  /** Shared PUT/POST helper: shows the server message and reloads on success. */
+  const call = async (url: string, method: string, body: unknown, okMessage: string, key?: string): Promise<boolean> => {
+    if (key) setBusyKey(key);
+    try {
+      const response = await fetch(`${API_BASE}${url}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...authHeader() },
+        body: body === undefined ? undefined : JSON.stringify(body),
       });
+      if (response.status === 401 || response.status === 403) {
+        handleUnauthorized();
+        return false;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data?.success !== false) {
+        toast.success(data?.message || okMessage);
+        load();
+        fetchCalendarEvents().then(setEvents).catch(() => {});
+        return true;
+      }
+      toast.error(data?.message || 'Request failed.');
+      return false;
+    } catch {
+      toast.error('Network error. Please try again.');
+      return false;
+    } finally {
+      setBusyKey(null);
     }
-    return filtered;
-  }, [scheduleData, search, sortBy, reversed]);
-
-  const setSorting = (field: string) => {
-    setReversed(field === sortBy ? !reversed : false);
-    setSortBy(field);
   };
 
-  const openEdit = (row: ScheduleItem) => {
-    setEditRow(row);
-    setEditStartDate(formatApiDate(row.startDate));
-    setEditStartTime(formatApiTime(row.startTime));
-    setEditEndDate(formatApiDate(row.endDate));
-    setEditEndTime(formatApiTime(row.endTime));
-    setEditPurpose(row.purpose ?? '');
-    setEditRequirements(row.requirements ?? []);
-    setEditHallId(row.hall?.id ?? '');
+  const setSeriesStatus = (g: ScheduleGroup, status: 'CONFIRMED' | 'PENDING') =>
+    call(`/scheduler/series/${g.key}/status`, 'PUT', { status }, 'Status updated.', g.key);
+
+  const openEdit = (g: ScheduleGroup) => {
+    setEditRow(g);
+    setEditPurpose(g.title ?? '');
+    setEditRequirements(g.requirements ?? []);
+    setEditStartTime(hm(g.startTime));
+    setEditEndTime(hm(g.endTime));
   };
 
-  const handleUpdate = async () => {
+  const saveEdit = async () => {
     if (!editRow) return;
-    if (!editStartDate || !editStartTime || !editPurpose || !editHallId) {
+    if (!editPurpose.trim() || !editStartTime || !editEndTime) {
       toast.error('Please fill in all required fields.');
       return;
     }
-    // if (!!editEndDate !== !!editEndTime) {
-    //   toast.error('Fill in both the end date and the end time, or leave both empty.');
-    //   return;
-    // }
-    const hasEnd = !!editEndDate && !!editEndTime;
-    if (hasEnd) {
-      const rangeError = validateRange(editStartDate, editStartTime, editEndDate, editEndTime);
-      if (rangeError) {
-        toast.error(rangeError);
-        return;
-      }
-    }
     setEditSaving(true);
-    try {
-      const response = await fetch(`${API_BASE}/scheduler/${editRow.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
-        body: JSON.stringify({
-          startDate: editStartDate,
-          startTime: toApiTime(editStartTime),
-          ...(hasEnd ? { endDate: editEndDate, endTime: toApiTime(editEndTime) } : {}),
-          purpose: editPurpose,
-          requirements: editRequirements,
-          hallId: editHallId,
-        }),
-      });
-      if (response.status === 401 || response.status === 403) {
-        handleUnauthorized();
-        return;
-      }
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data?.success !== false) {
-        toast.success(data?.message || 'Schedule updated successfully!');
-        setEditRow(null);
-        fetchAllSchedules();
-      } else {
-        toast.error(data?.message || 'Failed to update schedule.');
-      }
-    } catch (error) {
-      console.error('Error updating schedule:', error);
-      toast.error('Network error. Please try again.');
-    } finally {
-      setEditSaving(false);
-    }
+    // Dates are not part of this form: a schedule keeps its dates, only purpose, requirements and times change.
+    const ok = await call(
+      `/scheduler/${editRow.key}`,
+      'PUT',
+      {
+        purpose: editPurpose.trim(),
+        requirements: editRequirements,
+        startTime: toApiTime(editStartTime),
+        endTime: toApiTime(editEndTime),
+      },
+      'Schedule updated.'
+    );
+    setEditSaving(false);
+    if (ok) setEditRow(null);
   };
 
-  const handleChangeStatus = async () => {
-    if (!statusRow || !newStatus) {
-      toast.error('Please choose a new status.');
-      return;
-    }
-    setStatusSaving(true);
-    try {
-      const response = await fetch(statusUrl(statusRow.id), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
-        body: JSON.stringify({ status: newStatus }),
-      });
-      if (response.status === 401 || response.status === 403) {
-        handleUnauthorized();
-        return;
-      }
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data?.success !== false) {
-        toast.success(data?.message || 'Status updated successfully!');
-        setStatusRow(null);
-        fetchAllSchedules();
-      } else {
-        toast.error(data?.message || 'Failed to update status.');
-      }
-    } catch (error) {
-      console.error('Error updating status:', error);
-      toast.error('Network error. Please try again.');
-    } finally {
-      setStatusSaving(false);
-    }
+  const confirmEnd = async () => {
+    if (!endRow) return;
+    const ok = await call(`/scheduler/series/${endRow.key}/end${endFrom ? `?from=${endFrom}` : ''}`, 'POST', undefined, 'Schedule ended.');
+    if (ok) setEndRow(null);
   };
 
-  const handlePostpone = async () => {
-    if (!newStartTime || !newEndTime || !selectedScheduleId) return;
-    try {
-      const response = await fetch(`${API_BASE}/scheduler/postpone`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
-        body: JSON.stringify({
-          newStartTime: new Date(newStartTime).toISOString(),
-          newEndTime: new Date(newEndTime).toISOString(),
-          scheduleId: selectedScheduleId,
-        }),
-      });
-      if (response.status === 401 || response.status === 403) {
-        handleUnauthorized();
-        return;
-      }
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data?.success !== false) {
-        toast.success(data?.message || 'Schedule postponed successfully!');
-        setPostponeOpen(false);
-        fetchAllSchedules();
-      } else {
-        toast.error(data?.message || 'Failed to postpone schedule.');
-      }
-    } catch (error) {
-      console.error('Error postponing schedule:', error);
+  const confirmPostpone = async () => {
+    if (!postponeRow || !newStart || !newEnd) {
+      toast.error('Choose the new start and end.');
+      return;
     }
+    const local = (v: string) => (v.length === 16 ? `${v}:00` : v);
+    const ok = await call(
+      '/scheduler/postpone',
+      'POST',
+      { scheduleId: postponeRow.key, newStartTime: local(newStart), newEndTime: local(newEnd) },
+      'Schedule postponed.'
+    );
+    if (ok) setPostponeRow(null);
   };
 
-  const handleUnexpected = async () => {
-    if (!unexpectedStartDate || !unexpectedStartTime || !unexpectedEndDate || !unexpectedEndTime || !purpose) {
-      toast.error('Please fill in all fields.');
+  const createBlock = async () => {
+    if (!blockHallId || !blockDate || !blockStartTime || !blockEndTime || !blockPurpose.trim()) {
+      toast.error('Please fill in all required fields.');
       return;
     }
-    const hallId = unexpectedHallId || selectedHallId;
-    if (!hallId) {
-      toast.error('Choose a hall first.');
-      return;
-    }
-    const rangeError = validateRange(unexpectedStartDate, unexpectedStartTime, unexpectedEndDate, unexpectedEndTime);
-    if (rangeError) {
-      toast.error(rangeError);
-      return;
-    }
-    try {
-      const response = await fetch(`${API_BASE}/scheduler/unexpected`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
-        body: JSON.stringify({
-          startDate: unexpectedStartDate,
-          endDate: unexpectedEndDate,
-          startTime: toApiTime(unexpectedStartTime),
-          endTime: toApiTime(unexpectedEndTime),
-          purpose,
-          requirements,
-          hallId,
-        }),
-      });
-      if (response.status === 401 || response.status === 403) {
-        handleUnauthorized();
-        return;
-      }
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data?.success !== false) {
-        toast.success(data?.message || 'Unexpected schedule created successfully!');
-        setUnexpectedOpen(false);
-        setUnexpectedStartDate('');
-        setUnexpectedStartTime('');
-        setUnexpectedEndDate('');
-        setUnexpectedEndTime('');
-        setPurpose('');
-        setRequirements([]);
-        fetchAllSchedules();
-      } else {
-        toast.error(data?.message || 'Failed to create unexpected schedule.');
-      }
-    } catch (error) {
-      console.error('Error creating unexpected schedule:', error);
+    const ok = await call(
+      '/scheduler/unexpected',
+      'POST',
+      {
+        startDate: blockDate,
+        endDate: blockDate,
+        startTime: toApiTime(blockStartTime),
+        endTime: toApiTime(blockEndTime),
+        purpose: blockPurpose.trim(),
+        requirements: [],
+        hallId: blockHallId,
+      },
+      'Time blocked.'
+    );
+    if (ok) {
+      setBlockOpen(false);
+      setBlockDate('');
+      setBlockStartTime('');
+      setBlockEndTime('');
+      setBlockPurpose('');
     }
   };
 
   const downloadPDF = () => {
     const doc = new jsPDF();
     autoTable(doc, {
-      head: [['Start', 'End', 'Purpose', 'Requirements', 'Hall Name', 'Status', 'Repeat', 'Span Mode']],
-      body: rows.map((row) => [niceDate(getStart(row)), niceDate(getEnd(row)), row.purpose, row.requirements?.join(', '), row.hall?.name, row.status, row.recurrenceType && row.recurrenceType !== 'NONE' ? row.recurrenceType : '', row.spanMode ?? '']),
+      head: [['Purpose', 'Hall', 'Repeat', 'Time', 'First date', 'Dates', 'Status']],
+      body: rows.map((g) => [
+        g.title,
+        g.location,
+        repeatLabel(g),
+        `${hm(g.startTime)} - ${hm(g.endTime)}`,
+        day(g.firstOccurrence),
+        g.occurrences,
+        g.status ?? '',
+      ]),
     });
     doc.save('schedules.pdf');
   };
 
-  const hallOptions: SelectOption[] = halls.map((h) => ({ value: h.id, label: h.name }));
-  const columns = [
-    { key: 'startTime', label: 'Start' },
-    { key: 'endTime', label: 'End' },
-    { key: 'purpose', label: 'Purpose' },
-    { key: 'requirements', label: 'Requirements' },
-    { key: 'hall.name', label: 'Hall Name' },
-    { key: 'status', label: 'Status' },
-    { key: 'recurrenceType', label: 'Repeat' },
-  ];
-
-  const calendarEvents: CalendarEvent[] = rows.flatMap((row) => {
-    const start = getStart(row);
-    const end = getEnd(row);
-    if (!start || !end) return [];
-    return [
-      {
-        id: row.id,
-        title: row.purpose || row.hall?.name || 'Schedule',
-        subtitle: row.hall?.name,
-        start,
-        end,
-        status: row.status,
-        spanMode: row.spanMode,
-        recurrenceType: row.recurrenceType,
-      },
-    ];
-  });
-
   const weekdayLabels =
-    locale === 'am'
-      ? ['እሁድ', 'ሰኞ', 'ማክሰ', 'ረቡዕ', 'ሐሙስ', 'ዓርብ', 'ቅዳሜ']
-      : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    locale === 'am' ? ['እሁድ', 'ሰኞ', 'ማክሰ', 'ረቡዕ', 'ሐሙስ', 'ዓርብ', 'ቅዳሜ'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   return (
     <>
       <Card className="animate-fade-in-up">
-        <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-          <CardTitle className="flex items-center gap-2">
-            <CalendarClock className="h-5 w-5 text-primary" />
-            Schedule List
-          </CardTitle>
-          <Button variant="outline" size="sm" onClick={downloadPDF} className="gap-1.5">
-            <Download className="h-4 w-4" />
-            Download
-          </Button>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2">
+              <CalendarClock className="h-5 w-5 text-primary" />
+              Schedule List
+            </CardTitle>
+            {counts && (
+              <p className="text-sm text-muted-foreground">
+                {counts.schedules} schedules · {counts.upcomingScheduleDates} upcoming dates · {counts.bookings.pending} pending and{' '}
+                {counts.bookings.confirmed} accepted bookings
+              </p>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                setBlockHallId(hallId);
+                setBlockOpen(true);
+              }}
+            >
+              <AlertCircle className="h-4 w-4" />
+              Block time
+            </Button>
+            <Button variant="outline" size="sm" onClick={downloadPDF} className="gap-1.5">
+              <Download className="h-4 w-4" />
+              Download
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative max-w-sm flex-1">
               <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search by any field"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="ps-9"
-              />
+              <Input placeholder="Search this page" value={search} onChange={(e) => setSearch(e.target.value)} className="ps-9" />
             </div>
             <div className="w-56">
-              <Select options={hallOptions} placeholder="Choose a hall" value={selectedHallId} onValueChange={setSelectedHallId} />
+              <Select
+                options={hallOptions}
+                value={hallId}
+                onValueChange={(v) => {
+                  setHallId(v);
+                  setPage(1);
+                }}
+              />
             </div>
           </div>
 
@@ -469,89 +415,87 @@ export default function ScheduleListPage() {
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="list">
+            <TabsContent value="list" className="space-y-3">
               {loading ? (
-                <SkeletonRows rows={5} cols={8} />
+                <SkeletonRows rows={5} cols={5} />
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      {columns.map((col) => (
-                        <TableHead key={col.key}>
-                          <button onClick={() => setSorting(col.key)} className="flex items-center gap-1.5 text-xs font-semibold uppercase text-muted-foreground">
-                            {col.label} <ArrowUpDown className="h-3 w-3" />
-                          </button>
-                        </TableHead>
-                      ))}
-                      <TableHead>Actions</TableHead>
+                      <TableHead>Schedule</TableHead>
+                      <TableHead>When</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="w-12" />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {rows.length > 0 ? (
-                      rows.map((row) => (
-                        <TableRow key={row.id}>
-                          <TableCell className="whitespace-nowrap text-sm">{niceDate(getStart(row)) || '—'}</TableCell>
-                          <TableCell className="whitespace-nowrap text-sm">{niceDate(getEnd(row)) || '—'}</TableCell>
-                          <TableCell>{row.purpose}</TableCell>
-                          <TableCell className="text-muted-foreground">{row.requirements?.join(', ')}</TableCell>
-                          <TableCell>{row.hall?.name}</TableCell>
+                      rows.map((g) => (
+                        <TableRow key={g.key} className="cursor-pointer hover:bg-accent/50" onClick={() => setDetailsRow(g)}>
                           <TableCell>
-                            <Badge variant="secondary">{row.status}</Badge>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-sm">
-                            {row.recurrenceType && row.recurrenceType !== 'NONE' ? (
-                              <span className="flex flex-col">
-                                <span>{row.recurrenceType}</span>
-                                {row.spanMode && <span className="text-xs text-muted-foreground">{row.spanMode}</span>}
-                              </span>
-                            ) : (
-                              '—'
-                            )}
+                            <div className="flex items-center gap-1.5 font-medium">
+                              {g.title}
+                              {!g.singleOccurrence && <Repeat className="h-3.5 w-3.5 text-muted-foreground" />}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {g.location}
+                              {g.requirements?.length ? ` · ${g.requirements.join(', ')}` : ''}
+                            </div>
                           </TableCell>
                           <TableCell>
+                            <When g={g} />
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={statusVariant[g.status ?? ''] || 'secondary'}>{g.status ?? '—'}</Badge>
+                          </TableCell>
+                          <TableCell onClick={(e) => e.stopPropagation()}>
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-8 w-8">
+                                <Button variant="ghost" size="icon" className="h-8 w-8" disabled={busyKey === g.key}>
                                   <MoreVertical className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={() => setDetailsRow(row)}>
+                                <DropdownMenuItem onClick={() => setDetailsRow(g)}>
                                   <Eye className="me-2 h-4 w-4" />
-                                  View Details
+                                  View details
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => openEdit(row)}>
+                                <DropdownMenuItem onClick={() => openEdit(g)}>
                                   <Pencil className="me-2 h-4 w-4" />
                                   Edit
                                 </DropdownMenuItem>
+                                {g.status !== 'CONFIRMED' && (
+                                  <DropdownMenuItem onClick={() => setSeriesStatus(g, 'CONFIRMED')}>
+                                    <Check className="me-2 h-4 w-4" />
+                                    {g.singleOccurrence ? 'Approve' : 'Approve all dates'}
+                                  </DropdownMenuItem>
+                                )}
+                                {g.status === 'CONFIRMED' && (
+                                  <DropdownMenuItem onClick={() => setSeriesStatus(g, 'PENDING')}>
+                                    <RefreshCw className="me-2 h-4 w-4" />
+                                    Mark as pending
+                                  </DropdownMenuItem>
+                                )}
+                                {g.singleOccurrence && (
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setPostponeRow(g);
+                                      setNewStart(`${g.firstOccurrence}T${hm(g.startTime)}`);
+                                      setNewEnd(`${g.lastOccurrence}T${hm(g.endTime)}`);
+                                    }}
+                                  >
+                                    <CalendarDays className="me-2 h-4 w-4" />
+                                    Postpone
+                                  </DropdownMenuItem>
+                                )}
                                 <DropdownMenuItem
                                   onClick={() => {
-                                    setStatusRow(row);
-                                    setNewStatus('');
+                                    setEndRow(g);
+                                    setEndFrom(dayjs().add(1, 'day').format('YYYY-MM-DD'));
                                   }}
                                 >
-                                  <RefreshCw className="me-2 h-4 w-4" />
-                                  Change Status
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    setSelectedScheduleId(row.id);
-                                    setNewStartTime(toDateTimeLocalValue(getStart(row)));
-                                    setNewEndTime(toDateTimeLocalValue(getEnd(row)));
-                                    setPostponeOpen(true);
-                                  }}
-                                >
-                                  <CalendarDays className="me-2 h-4 w-4" />
-                                  Postpone
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    setUnexpectedHallId(row.hall?.id ?? '');
-                                    setUnexpectedOpen(true);
-                                  }}
-                                >
-                                  <AlertCircle className="me-2 h-4 w-4" />
-                                  Unexpected
+                                  <StopCircle className="me-2 h-4 w-4" />
+                                  {g.singleOccurrence ? 'Cancel schedule' : 'End from a date'}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -560,7 +504,7 @@ export default function ScheduleListPage() {
                       ))
                     ) : (
                       <TableRow>
-                        <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                        <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
                           Nothing found
                         </TableCell>
                       </TableRow>
@@ -568,295 +512,248 @@ export default function ScheduleListPage() {
                   </TableBody>
                 </Table>
               )}
+              <div className="flex items-center justify-between pt-1">
+                <p className="text-sm text-muted-foreground">
+                  Showing {rows.length} of {totalItems} schedules
+                </p>
+                <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+              </div>
             </TabsContent>
 
-            <TabsContent value="calendar">
-              {loading ? (
-                <SkeletonRows rows={6} cols={7} />
-              ) : (
-                <MonthCalendar
-                  events={calendarEvents}
-                  weekdayLabels={weekdayLabels}
-                  todayLabel={t('calendar.today')}
-                  noEventsLabel={t('calendar.noEvents')}
-                  eventsOnLabel={t('calendar.eventsOn')}
-                  allDayLabel={t('calendar.allDay')}
-                  continuousLabel={t('calendar.continuous')}
-                  dailyWindowLabel={t('calendar.dailyWindow')}
-                />
-              )}
+            <TabsContent value="calendar" className="space-y-3">
+              <CalendarLegend />
+              <MonthCalendar
+                events={calendarEvents}
+                weekdayLabels={weekdayLabels}
+                todayLabel={t('calendar.today')}
+                noEventsLabel={t('calendar.noEvents')}
+                eventsOnLabel={t('calendar.eventsOn')}
+                allDayLabel={t('calendar.allDay')}
+              />
             </TabsContent>
           </Tabs>
         </CardContent>
       </Card>
 
+      {/* Details */}
       <Dialog open={!!detailsRow} onOpenChange={(open) => !open && setDetailsRow(null)}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Schedule Details</DialogTitle>
+            <DialogTitle>{detailsRow?.title}</DialogTitle>
           </DialogHeader>
           {detailsRow && (
-            <div className="space-y-5">
-              <section>
-                <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Schedule</h3>
-                <dl className="divide-y">
-                  <DetailRow label="Purpose">{detailsRow.purpose}</DetailRow>
-                  <DetailRow label="Status">
-                    <Badge variant="secondary">{detailsRow.status}</Badge>
-                  </DetailRow>
-                  <DetailRow label="Confirmed">{yesNo(detailsRow.confirmed)}</DetailRow>
-                  <DetailRow label="Requirements">
-                    {detailsRow.requirements?.length ? (
-                      <span className="flex flex-wrap gap-1">
-                        {detailsRow.requirements.map((r) => (
-                          <Badge key={r} variant="outline">{r}</Badge>
-                        ))}
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </DetailRow>
-                  <DetailRow label="Created at">{fmtStamp(detailsRow.createdAt)}</DetailRow>
-                  <DetailRow label="Schedule ID">{detailsRow.id}</DetailRow>
-                  <DetailRow label="Key">{detailsRow.key}</DetailRow>
-                </dl>
-              </section>
-
-              <section>
-                <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Date &amp; Time</h3>
-                <dl className="divide-y">
-                  <DetailRow label="Start">{niceDate(getStart(detailsRow)) || '—'}</DetailRow>
-                  <DetailRow label="End">{niceDate(getEnd(detailsRow)) || '—'}</DetailRow>
-                  <DetailRow label="Next occurrence">{formatApiDate(detailsRow.nextOccurrence) || '—'}</DetailRow>
-                  <DetailRow label="Ongoing">{yesNo(detailsRow.ongoing)}</DetailRow>
-                </dl>
-              </section>
-
-              <section>
-                <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Recurrence</h3>
-                <dl className="divide-y">
-                  <DetailRow label="Repeat">{detailsRow.recurrenceType || 'NONE'}</DetailRow>
-                  <DetailRow label="Single occurrence">{yesNo(detailsRow.singleOccurrence)}</DetailRow>
-                  <DetailRow label="Occurrences">{detailsRow.occurrences}</DetailRow>
-                  <DetailRow label="Upcoming">{detailsRow.upcoming}</DetailRow>
-                  <DetailRow label="Weeks">{detailsRow.weeks}</DetailRow>
-                  <DetailRow label="Recurrence group ID">{detailsRow.recurrenceGroupId || '—'}</DetailRow>
-                </dl>
-              </section>
-
-              <section>
-                <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Hall</h3>
-                <dl className="divide-y">
-                  <DetailRow label="Name">{detailsRow.hall?.name}</DetailRow>
-                  <DetailRow label="Capacity">{detailsRow.hall?.capacity}</DetailRow>
-                  <DetailRow label="Available">{yesNo(detailsRow.hall?.availability)}</DetailRow>
-                  <DetailRow label="Facilities">
-                    {detailsRow.hall?.facilities?.length ? (
-                      <span className="flex flex-wrap gap-1">
-                        {detailsRow.hall.facilities.map((f) => (
-                          <Badge key={f} variant="outline">{f}</Badge>
-                        ))}
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </DetailRow>
-                  <DetailRow label="Terms">
-                    {detailsRow.hall?.terms?.length ? (
-                      <ul className="list-disc ps-4">
-                        {detailsRow.hall.terms.map((term, i) => (
-                          <li key={term.id ?? i}>{term.termsText}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      '—'
-                    )}
-                  </DetailRow>
-                  <DetailRow label="Hall ID">{detailsRow.hall?.id}</DetailRow>
-                </dl>
-              </section>
-            </div>
+            <dl className="divide-y">
+              <DetailRow label="Hall">{detailsRow.location}</DetailRow>
+              <DetailRow label="Status">
+                <Badge variant={statusVariant[detailsRow.status ?? ''] || 'secondary'}>{detailsRow.status}</Badge>
+              </DetailRow>
+              <DetailRow label="Repeat">
+                {repeatLabel(detailsRow)}
+                {detailsRow.days?.length ? ` (${detailsRow.days.join(', ')})` : ''}
+              </DetailRow>
+              <DetailRow label="Time">
+                {hm(detailsRow.startTime)} – {hm(detailsRow.endTime)}
+              </DetailRow>
+              <DetailRow label="First date">{day(detailsRow.firstOccurrence)}</DetailRow>
+              <DetailRow label="Last date">{detailsRow.ongoing ? 'Repeats endlessly' : day(detailsRow.lastOccurrence)}</DetailRow>
+              <DetailRow label="Dates">{`${detailsRow.occurrences} total · ${detailsRow.upcoming} upcoming`}</DetailRow>
+              <DetailRow label="Next date">{day(detailsRow.nextOccurrence)}</DetailRow>
+              <DetailRow label="Requirements">
+                {detailsRow.requirements?.length ? (
+                  <span className="flex flex-wrap gap-1">
+                    {detailsRow.requirements.map((r) => (
+                      <Badge key={r} variant="outline">
+                        {r}
+                      </Badge>
+                    ))}
+                  </span>
+                ) : null}
+              </DetailRow>
+              <DetailRow label="Created">{detailsRow.createdAt ? dayjs(detailsRow.createdAt).format('MMM D, YYYY HH:mm') : '—'}</DetailRow>
+            </dl>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDetailsRow(null)}>
               Close
             </Button>
+            {detailsRow && (
+              <Button
+                onClick={() => {
+                  openEdit(detailsRow);
+                  setDetailsRow(null);
+                }}
+              >
+                Edit
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
+      {/* Edit: no dates, only purpose, requirements and times */}
       <Dialog open={!!editRow} onOpenChange={(open) => !open && setEditRow(null)}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Edit Schedule</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>
+                Purpose
+                <RequiredMark />
+              </Label>
+              <Input value={editPurpose} onChange={(e) => setEditPurpose(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label>Start Date</Label>
-                <Input type="date" value={editStartDate} onChange={(e) => setEditStartDate(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Start Time</Label>
+                <Label>
+                  Start Time
+                  <RequiredMark />
+                </Label>
                 <Input type="time" value={editStartTime} onChange={(e) => setEditStartTime(e.target.value)} />
               </div>
               <div className="space-y-1.5">
                 <Label>
-                  End Date <span className="text-xs font-normal text-muted-foreground">(optional)</span>
-                </Label>
-                <Input
-                  type="date"
-                  min={editStartDate || undefined}
-                  value={editEndDate}
-                  onChange={(e) => setEditEndDate(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>
-                  End Time <span className="text-xs font-normal text-muted-foreground">(optional)</span>
+                  End Time
+                  <RequiredMark />
                 </Label>
                 <Input type="time" value={editEndTime} onChange={(e) => setEditEndTime(e.target.value)} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label>Purpose</Label>
-              <Input value={editPurpose} onChange={(e) => setEditPurpose(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
               <Label>Requirements</Label>
-              <FacilitiesPicker
-                options={Array.from(new Set(['Tv', 'Projector', ...editRequirements])).map((v) => ({
-                  value: v,
-                  label: v === 'Tv' ? 'TV' : v,
-                }))}
-                value={editRequirements}
-                onChange={setEditRequirements}
-              />
+              <FacilitiesPicker options={REQUIREMENT_OPTIONS} value={editRequirements} onChange={setEditRequirements} />
             </div>
-            <div className="max-w-xs space-y-1.5">
-              <Label>Hall</Label>
-              <Select
-                options={halls.map((h) => ({ value: h.id, label: h.name }))}
-                placeholder="Choose a hall"
-                value={editHallId}
-                onValueChange={setEditHallId}
-              />
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Changes apply to {editRow?.singleOccurrence ? 'this schedule' : `all ${editRow?.occurrences} dates`}. The dates stay as they are.
+              To stop a repeating schedule, use &quot;End from a date&quot;.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditRow(null)}>
               Cancel
             </Button>
-            <Button onClick={handleUpdate} loading={editSaving}>
+            <Button onClick={saveEdit} loading={editSaving}>
               Save Changes
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!statusRow} onOpenChange={(open) => !open && setStatusRow(null)}>
-        <DialogContent>
+      {/* End / cancel */}
+      <Dialog open={!!endRow} onOpenChange={(open) => !open && setEndRow(null)}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Change Status</DialogTitle>
+            <DialogTitle>{endRow?.singleOccurrence ? 'Cancel schedule' : 'End schedule'}</DialogTitle>
           </DialogHeader>
-          {statusRow && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-3 text-sm">
-                <span className="text-muted-foreground">Current status</span>
-                <Badge variant="secondary">{statusRow.status}</Badge>
-              </div>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              {endRow?.singleOccurrence
+                ? 'This removes the schedule from the calendar.'
+                : 'Every date from the chosen day onward is removed. Earlier dates are kept.'}
+            </p>
+            {!endRow?.singleOccurrence && (
               <div className="space-y-1.5">
-                <Label>Change to</Label>
-                <Select
-                  options={SCHEDULE_STATUSES.filter((st) => st !== statusRow.status).map((st) => ({ value: st, label: st }))}
-                  placeholder="Select new status"
-                  value={newStatus}
-                  onValueChange={setNewStatus}
-                />
+                <Label>
+                  End from
+                  <RequiredMark />
+                </Label>
+                <Input type="date" value={endFrom} onChange={(e) => setEndFrom(e.target.value)} />
               </div>
-            </div>
-          )}
+            )}
+          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setStatusRow(null)}>
+            <Button variant="outline" onClick={() => setEndRow(null)}>
+              Back
+            </Button>
+            <Button variant="destructive" onClick={confirmEnd}>
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Postpone (one-time schedules) */}
+      <Dialog open={!!postponeRow} onOpenChange={(open) => !open && setPostponeRow(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Postpone</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>
+                New start
+                <RequiredMark />
+              </Label>
+              <Input type="datetime-local" value={newStart} onChange={(e) => setNewStart(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                New end
+                <RequiredMark />
+              </Label>
+              <Input type="datetime-local" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPostponeRow(null)}>
               Cancel
             </Button>
-            <Button onClick={handleChangeStatus} loading={statusSaving} disabled={!newStatus}>
-              Update Status
+            <Button onClick={confirmPostpone}>Postpone</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Block time (unexpected) */}
+      <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Block time</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>
+                Hall
+                <RequiredMark />
+              </Label>
+              <Select options={halls.map((h) => ({ value: h.id, label: h.name }))} placeholder="Choose a hall" value={blockHallId} onValueChange={setBlockHallId} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                Date
+                <RequiredMark />
+              </Label>
+              <Input type="date" value={blockDate} onChange={(e) => setBlockDate(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label>
+                  Start Time
+                  <RequiredMark />
+                </Label>
+                <Input type="time" value={blockStartTime} onChange={(e) => setBlockStartTime(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>
+                  End Time
+                  <RequiredMark />
+                </Label>
+                <Input type="time" value={blockEndTime} onChange={(e) => setBlockEndTime(e.target.value)} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                Reason
+                <RequiredMark />
+              </Label>
+              <Input value={blockPurpose} onChange={(e) => setBlockPurpose(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBlockOpen(false)}>
+              Cancel
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={postponeOpen} onOpenChange={setPostponeOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Postpone Schedule</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label>New Start Time</Label>
-              <Input type="datetime-local" value={newStartTime} onChange={(e) => setNewStartTime(e.target.value)} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label>New End Time</Label>
-              <Input type="datetime-local" value={newEndTime} onChange={(e) => setNewEndTime(e.target.value)} required />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button onClick={handlePostpone}>Postpone</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={unexpectedOpen} onOpenChange={setUnexpectedOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create Unexpected Schedule</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Start Date</Label>
-                <Input
-                  type="date"
-                  value={unexpectedStartDate}
-                  onChange={(e) => {
-                    setUnexpectedStartDate(e.target.value);
-                    if (!unexpectedEndDate || unexpectedEndDate < e.target.value) setUnexpectedEndDate(e.target.value);
-                  }}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Start Time</Label>
-                <Input type="time" value={unexpectedStartTime} onChange={(e) => setUnexpectedStartTime(e.target.value)} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label>End Date</Label>
-                <Input
-                  type="date"
-                  min={unexpectedStartDate || undefined}
-                  value={unexpectedEndDate}
-                  onChange={(e) => setUnexpectedEndDate(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>End Time</Label>
-                <Input type="time" value={unexpectedEndTime} onChange={(e) => setUnexpectedEndTime(e.target.value)} required />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Purpose</Label>
-              <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Requirements</Label>
-              <FacilitiesPicker options={UNEXPECTED_REQUIREMENT_OPTIONS} value={requirements} onChange={setRequirements} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button onClick={handleUnexpected}>Create</Button>
+            <Button onClick={createBlock}>Block</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

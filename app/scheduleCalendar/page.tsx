@@ -1,78 +1,41 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Cookies from 'js-cookie';
 import { CalendarDays, LayoutList } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SkeletonRows } from '@/components/ui/skeleton-row';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { MonthCalendar, type CalendarEvent } from '@/components/shared/MonthCalendar';
+import { CalendarLegend, MonthCalendar, type CalendarEvent } from '@/components/shared/MonthCalendar';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { handleUnauthorized } from '@/lib/api';
-import { fmtDateTime, getEnd, getStart, type ScheduleItem } from '@/lib/schedule';
+import { fetchCalendarEvents } from '@/lib/events';
+import { fmtDateTime } from '@/lib/schedule';
 
-const API_BASE = 'https://hall-api.hohitebirhan.com/api/v1';
-
-const statusVariant: Record<string, 'default' | 'success' | 'destructive' | 'secondary' | 'warning'> = {
-  PENDING: 'warning',
-  CONFIRMED: 'success',
-  EXPIRED: 'secondary',
-  UNEXPECTED: 'destructive',
-  REJECTED: 'destructive',
-  CANCELLED: 'secondary',
-};
+const ALL_HALLS = 'ALL';
 
 export default function ScheduleCalendarPage() {
   const { t, locale } = useLanguage();
-  const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
+  const [allEvents, setAllEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hall, setHall] = useState(ALL_HALLS);
 
   useEffect(() => {
-    const fetchSchedules = async () => {
-      const userDataString = Cookies.get('userData');
-      const userData = userDataString ? JSON.parse(userDataString) : null;
-      try {
-        const response = await fetch(`${API_BASE}/scheduler`, {
-          headers: { accept: '*/*', Authorization: `Bearer ${userData?.access_token}` },
-        });
-        if (response.status === 401 || response.status === 403) {
-          handleUnauthorized();
-          return;
-        }
-        const result = await response.json();
-        // GET /scheduler answers { success, message, data: [...] }; tolerate a bare array too
-        setSchedules(Array.isArray(result) ? result : result?.data || []);
-      } catch (error) {
-        console.error('Error fetching schedules:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchSchedules();
+    fetchCalendarEvents()
+      .then(setAllEvents)
+      .catch((error) => console.error('Error fetching calendar events:', error))
+      .finally(() => setLoading(false));
   }, []);
 
-  const events: CalendarEvent[] = useMemo(
-    () =>
-      schedules.flatMap((s) => {
-        const start = getStart(s);
-        const end = getEnd(s);
-        if (!start || !end) return [];
-        return [
-          {
-            id: s.id,
-            title: s.purpose || s.hall?.name || 'Schedule',
-            subtitle: s.hall?.name,
-            start,
-            end,
-            status: s.status,
-            spanMode: s.spanMode,
-            recurrenceType: s.recurrenceType,
-          },
-        ];
-      }),
-    [schedules]
+  const hallOptions = useMemo(() => {
+    const names = Array.from(new Set(allEvents.map((e) => e.subtitle).filter(Boolean))) as string[];
+    return [{ value: ALL_HALLS, label: 'All halls' }, ...names.sort().map((n) => ({ value: n, label: n }))];
+  }, [allEvents]);
+
+  const events = useMemo(
+    () => (hall === ALL_HALLS ? allEvents : allEvents.filter((e) => e.subtitle === hall)),
+    [allEvents, hall]
   );
 
   const weekdayLabels =
@@ -82,13 +45,17 @@ export default function ScheduleCalendarPage() {
 
   return (
     <Card className="animate-fade-in-up">
-      <CardHeader>
+      <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
         <CardTitle className="flex items-center gap-2">
           <CalendarDays className="h-5 w-5 text-primary" />
           {t('nav.scheduleCalendar')}
         </CardTitle>
+        <div className="w-full sm:w-56">
+          <Select options={hallOptions} value={hall} onValueChange={setHall} />
+        </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <CalendarLegend />
         <Tabs defaultValue="calendar">
           <TabsList>
             <TabsTrigger value="calendar" className="gap-1.5">
@@ -120,51 +87,39 @@ export default function ScheduleCalendarPage() {
 
           <TabsContent value="list">
             {loading ? (
-              <SkeletonRows rows={5} cols={6} />
+              <SkeletonRows rows={5} cols={5} />
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>Type</TableHead>
                     <TableHead>Hall</TableHead>
-                    <TableHead>Purpose</TableHead>
+                    <TableHead>Title</TableHead>
                     <TableHead>Start</TableHead>
                     <TableHead>End</TableHead>
-                    <TableHead>Requirements</TableHead>
-                    <TableHead>Repeat</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {schedules.length > 0 ? (
-                    schedules.map((s) => (
-                      <TableRow key={s.id}>
-                        <TableCell className="font-medium">{s.hall?.name}</TableCell>
-                        <TableCell>{s.purpose}</TableCell>
-                        <TableCell className="whitespace-nowrap text-sm">
-                          {fmtDateTime(getStart(s)) || '—'}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-sm">
-                          {fmtDateTime(getEnd(s)) || '—'}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">{s.requirements?.join(', ') || '—'}</TableCell>
-                        <TableCell className="whitespace-nowrap text-sm">
-                          {s.recurrenceType && s.recurrenceType !== 'NONE' ? (
-                            <span className="flex flex-col">
-                              <span>{s.recurrenceType}</span>
-                              {s.spanMode && <span className="text-xs text-muted-foreground">{s.spanMode}</span>}
-                            </span>
-                          ) : (
-                            '—'
-                          )}
-                        </TableCell>
+                  {events.length > 0 ? (
+                    events.map((e) => (
+                      <TableRow key={e.id}>
                         <TableCell>
-                          <Badge variant={statusVariant[s.status] || 'secondary'}>{s.status}</Badge>
+                          <span className="flex items-center gap-2 text-sm">
+                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: e.color || '#2563EB' }} />
+                            {e.type === 'BOOKING' ? 'Booking' : 'Schedule'}
+                          </span>
                         </TableCell>
+                        <TableCell className="font-medium">{e.subtitle}</TableCell>
+                        <TableCell>{e.title}</TableCell>
+                        <TableCell className="whitespace-nowrap text-sm">{fmtDateTime(e.start)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-sm">{fmtDateTime(e.end)}</TableCell>
+                        <TableCell>{e.status && <Badge variant="secondary">{e.status}</Badge>}</TableCell>
                       </TableRow>
                     ))
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                      <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
                         {t('common.nothingFound')}
                       </TableCell>
                     </TableRow>

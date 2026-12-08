@@ -18,6 +18,31 @@ export interface CalendarEvent {
   /** Only meaningful for recurring schedules: CONTINUOUS | DAILY_WINDOW */
   spanMode?: string;
   recurrenceType?: string;
+  /** Hex colour sent by the API (accepted booking = green, pending booking = amber, schedule = blue, reserved = grey). */
+  color?: string;
+  /** "SCHEDULE" | "BOOKING" */
+  type?: string;
+}
+
+/** Colour legend shown above the calendar. */
+export function CalendarLegend({ className }: { className?: string }) {
+  const items = [
+    { color: '#16A34A', label: 'Accepted booking' },
+    { color: '#F59E0B', label: 'Pending booking' },
+    { color: '#2563EB', label: 'Schedule' },
+    { color: '#DC2626', label: 'Blocked' },
+    { color: '#9CA3AF', label: 'Reserved' },
+  ];
+  return (
+    <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground', className)}>
+      {items.map((i) => (
+        <span key={i.label} className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: i.color }} />
+          {i.label}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 const statusDot: Record<string, string> = {
@@ -197,8 +222,14 @@ export function MonthCalendar({
               <div className="flex w-full flex-1 flex-col gap-0.5 overflow-hidden">
                 {dayEvents.slice(0, 2).map((e) => (
                   <EventTooltip key={e.id} event={e}>
-                    <span className="flex items-center gap-1 truncate rounded bg-accent px-1 py-0.5 text-[10px] text-accent-foreground">
-                      <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', statusDot[e.status || ''] || 'bg-primary')} />
+                    <span
+                      className="flex items-center gap-1 truncate rounded bg-accent px-1 py-0.5 text-[10px] text-accent-foreground"
+                      style={e.color ? { borderLeft: `3px solid ${e.color}` } : undefined}
+                    >
+                      <span
+                        className={cn('h-1.5 w-1.5 shrink-0 rounded-full', !e.color && (statusDot[e.status || ''] || 'bg-primary'))}
+                        style={e.color ? { backgroundColor: e.color } : undefined}
+                      />
                       <span className="truncate">
                         {(isSameDay(e.start, e.end) || e.spanMode === 'DAILY_WINDOW') && (
                           <span className="me-1 opacity-70">{fmtTime(e.start)}</span>
@@ -225,7 +256,11 @@ export function MonthCalendar({
         {eventsForSelected.length > 0 ? (
           <ul className="space-y-2">
             {eventsForSelected.map((e) => (
-              <li key={e.id} className="flex items-start justify-between gap-3 rounded-md border p-3 text-sm">
+              <li
+                key={e.id}
+                className="flex items-start justify-between gap-3 rounded-md border p-3 text-sm"
+                style={e.color ? { borderLeft: `4px solid ${e.color}` } : undefined}
+              >
                 <div className="min-w-0">
                   <EventTooltip event={e}>
                     <p className="w-fit max-w-full cursor-default truncate font-medium">{e.title}</p>
@@ -236,6 +271,7 @@ export function MonthCalendar({
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
+                  {e.type === 'BOOKING' && <Badge variant="outline" className="text-[10px]">Booking</Badge>}
                   {e.status && <Badge variant="secondary">{e.status}</Badge>}
                   {e.spanMode && !isSameDay(e.start, e.end) && (
                     <Badge variant="outline" className="text-[10px]">

@@ -43,6 +43,14 @@ interface Booking {
   finalPrice: number;
   amountPaid: number;
   startingBookingDate: string | null;
+  endBookingDate?: string | null;
+  hallName?: string;
+  hallFacilities?: string[];
+  eventName?: string;
+  purpose?: string;
+  specialRequests?: string;
+  alternativePhoneNumber?: string;
+  totalPrice?: number;
   bookingStatus: keyof typeof statusVariant | string;
   paymentStatus: keyof typeof paymentStatusVariant | string;
   member: boolean;
@@ -55,8 +63,8 @@ function getAuthHeader() {
   return { Authorization: `Bearer ${userData?.access_token}` };
 }
 
-function formatDate(dateString: string | null) {
-  if (!dateString) return 'Not scheduled';
+function formatDate(dateString: string | null, empty = 'Not scheduled') {
+  if (!dateString) return empty;
   return new Date(dateString).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
@@ -64,6 +72,15 @@ function formatDate(dateString: string | null) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-3 gap-2 border-b border-border/50 py-2 text-sm last:border-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="col-span-2 break-words font-medium">{children || '—'}</dd>
+    </div>
+  );
 }
 
 export default function BookedPage() {
@@ -75,6 +92,7 @@ export default function BookedPage() {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [currentPage, setCurrentPage] = useState(1);
 
+  const [detailsBooking, setDetailsBooking] = useState<Booking | null>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [paymentMethod, setPaymentMethod] = useState('');
@@ -210,7 +228,7 @@ export default function BookedPage() {
     return [...filteredBookings].sort((a, b) => {
       let av: any = (a as any)[sortField];
       let bv: any = (b as any)[sortField];
-      if (sortField === 'startingBookingDate' || sortField === 'createdAt') {
+      if (sortField === 'startingBookingDate' || sortField === 'endBookingDate' || sortField === 'createdAt') {
         av = av ? new Date(av).getTime() : 0;
         bv = bv ? new Date(bv).getTime() : 0;
       }
@@ -252,7 +270,8 @@ export default function BookedPage() {
                 { value: 'customerName', label: 'Customer Name' },
                 { value: 'phoneNumber', label: 'Phone Number' },
                 { value: 'email', label: 'Email' },
-                { value: 'startingBookingDate', label: 'Booking Date' },
+                { value: 'startingBookingDate', label: 'Start Date' },
+                { value: 'endBookingDate', label: 'End Date' },
                 { value: 'finalPrice', label: 'Price' },
                 { value: 'createdAt', label: 'Created At' },
               ]}
@@ -265,7 +284,7 @@ export default function BookedPage() {
           </div>
 
           {loading ? (
-            <SkeletonRows rows={5} cols={7} />
+            <SkeletonRows rows={5} cols={9} />
           ) : (
             <Table>
               <TableHeader>
@@ -274,7 +293,8 @@ export default function BookedPage() {
                   <TableHead>Contact</TableHead>
                   <TableHead>Final Price</TableHead>
                   <TableHead>Amount Paid</TableHead>
-                  <TableHead>Booking Date</TableHead>
+                  <TableHead>Start</TableHead>
+                  <TableHead>End</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Payment</TableHead>
                   <TableHead>Actions</TableHead>
@@ -283,7 +303,15 @@ export default function BookedPage() {
               <TableBody>
                 {paginatedBookings.length > 0 ? (
                   paginatedBookings.map((booking) => (
-                    <TableRow key={booking.id}>
+                    <TableRow
+                      key={booking.id}
+                      className="cursor-pointer hover:bg-accent/50"
+                      tabIndex={0}
+                      onClick={() => setDetailsBooking(booking)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') setDetailsBooking(booking);
+                      }}
+                    >
                       <TableCell className="font-medium">{booking.customerName}</TableCell>
                       <TableCell>
                         <div className="text-sm">{booking.phoneNumber}</div>
@@ -292,6 +320,7 @@ export default function BookedPage() {
                       <TableCell>{booking.finalPrice?.toLocaleString()}</TableCell>
                       <TableCell>{booking.amountPaid?.toLocaleString()}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm">{formatDate(booking.startingBookingDate)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-sm">{formatDate(booking.endBookingDate ?? null, 'Not set')}</TableCell>
                       <TableCell>
                         <Badge variant={statusVariant[booking.bookingStatus] || 'secondary'}>{booking.bookingStatus}</Badge>
                       </TableCell>
@@ -300,7 +329,7 @@ export default function BookedPage() {
                           {booking.paymentStatus || 'N/A'}
                         </Badge>
                       </TableCell>
-                      <TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex flex-wrap gap-1.5">
                           {needsPayment(booking) && (
                             <Button
@@ -344,7 +373,7 @@ export default function BookedPage() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                    <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
                       {search ? 'Try adjusting your search criteria' : 'There are no booking requests to display'}
                     </TableCell>
                   </TableRow>
@@ -361,6 +390,73 @@ export default function BookedPage() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={!!detailsBooking} onOpenChange={(open) => !open && setDetailsBooking(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Booking Details</DialogTitle>
+          </DialogHeader>
+          {detailsBooking && (
+            <dl className="max-h-[60vh] overflow-y-auto pe-1">
+              <DetailRow label="Customer">{detailsBooking.customerName}</DetailRow>
+              <DetailRow label="Phone">{detailsBooking.phoneNumber}</DetailRow>
+              <DetailRow label="Alternative phone">{detailsBooking.alternativePhoneNumber}</DetailRow>
+              <DetailRow label="Email">{detailsBooking.email}</DetailRow>
+              <DetailRow label="Member">{detailsBooking.member ? 'Yes' : 'No'}</DetailRow>
+              <DetailRow label="Hall">{detailsBooking.hallName}</DetailRow>
+              <DetailRow label="Event name">{detailsBooking.eventName}</DetailRow>
+              <DetailRow label="Purpose">{detailsBooking.purpose}</DetailRow>
+              <DetailRow label="Start">{formatDate(detailsBooking.startingBookingDate)}</DetailRow>
+              <DetailRow label="End">{formatDate(detailsBooking.endBookingDate ?? null, 'Not set')}</DetailRow>
+              <DetailRow label="Facilities">{detailsBooking.hallFacilities?.join(', ')}</DetailRow>
+              <DetailRow label="Special requests">{detailsBooking.specialRequests}</DetailRow>
+              <DetailRow label="Final price">{detailsBooking.finalPrice?.toLocaleString()}</DetailRow>
+              <DetailRow label="Amount paid">{detailsBooking.amountPaid?.toLocaleString()}</DetailRow>
+              <DetailRow label="Booking status">
+                <Badge variant={statusVariant[detailsBooking.bookingStatus] || 'secondary'}>{detailsBooking.bookingStatus}</Badge>
+              </DetailRow>
+              <DetailRow label="Payment">
+                <Badge variant={paymentStatusVariant[detailsBooking.paymentStatus] || 'secondary'}>
+                  {detailsBooking.paymentStatus || 'N/A'}
+                </Badge>
+              </DetailRow>
+              <DetailRow label="Requested on">{formatDate(detailsBooking.createdAt, '—')}</DetailRow>
+            </dl>
+          )}
+          <DialogFooter>
+            {detailsBooking?.bookingStatus === 'PENDING' && (
+              <>
+                <Button
+                  variant="outline"
+                  className="gap-1.5 text-destructive hover:bg-destructive/10"
+                  loading={actionLoading === detailsBooking.id}
+                  onClick={async () => {
+                    await handleReject(detailsBooking.id);
+                    setDetailsBooking(null);
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Reject
+                </Button>
+                <Button
+                  className="gap-1.5"
+                  loading={actionLoading === detailsBooking.id}
+                  onClick={async () => {
+                    await handleAccept(detailsBooking.id);
+                    setDetailsBooking(null);
+                  }}
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  Accept
+                </Button>
+              </>
+            )}
+            <Button variant="outline" onClick={() => setDetailsBooking(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={paymentModalOpen} onOpenChange={setPaymentModalOpen}>
         <DialogContent>
