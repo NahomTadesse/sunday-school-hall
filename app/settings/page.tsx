@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Cookies from 'js-cookie';
 import { toast } from 'sonner';
-import { Building2, Check, KeyRound, Pencil, Plus, Sliders, Trash2, User, Wrench, X } from 'lucide-react';
+import { Building2, Camera, Check, KeyRound, Pencil, Plus, Sliders, Trash2, User, Wrench, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -79,8 +79,57 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
 }
 
 /* ---------------------------------------------------------------- Profile */
+/** Centre-crops to a square and shrinks to 256px JPEG, so uploads stay around 20 KB whatever the camera produced. */
+async function toAvatarBlob(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas');
+  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 256, 256);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('blob'))), 'image/jpeg', 0.88));
+}
+
 function ProfileTab() {
-  const { profile, reload } = useSettings();
+  const { profile, reload, avatarUrl, reloadAvatar } = useSettings();
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return toast.error('Choose an image file (JPG, PNG or WebP).');
+    setPhotoBusy(true);
+    try {
+      const blob = await toAvatarBlob(file);
+      const form = new FormData();
+      form.append('file', blob, 'avatar.jpg');
+      const raw = Cookies.get('userData');
+      const token = raw ? JSON.parse(raw)?.access_token : null;
+      const res = await fetch(`${API_BASE}/profile/avatar`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json?.success !== false) {
+        toast.success(json?.message || 'Profile picture saved.');
+        reloadAvatar();
+      } else toast.error(json?.message || 'Could not save the picture.');
+    } catch {
+      toast.error('That image could not be read. Try another one.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    const r = await api('/profile/avatar', 'DELETE');
+    setPhotoBusy(false);
+    if (r.ok) {
+      toast.success(r.message || 'Profile picture removed.');
+      reloadAvatar();
+    } else toast.error(r.message || 'Could not remove the picture.');
+  };
   const { setLocale } = useLanguage();
   const [firstname, setFirstname] = useState('');
   const [lastname, setLastname] = useState('');
@@ -119,15 +168,31 @@ function ProfileTab() {
       <CardContent>
         <form onSubmit={save} className="space-y-5">
           <div className="flex items-center gap-4">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary text-xl font-semibold text-primary-foreground" aria-hidden>
-              {initials}
+            <span className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-2xl font-semibold text-primary-foreground">
+              {avatarUrl ? <img src={avatarUrl} alt="Your profile picture" className="h-full w-full object-cover" /> : <span aria-hidden>{initials}</span>}
             </span>
-            <div>
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={onPick} aria-label="Choose a profile picture" />
+                <Button type="button" size="sm" variant="outline" className="gap-1.5" loading={photoBusy} onClick={() => fileInput.current?.click()}>
+                  <Camera className="h-4 w-4" />
+                  {avatarUrl ? 'Change picture' : 'Upload picture'}
+                </Button>
+                {avatarUrl && (
+                  <Button type="button" size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={photoBusy} onClick={removePhoto}>
+                    Remove
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">JPG, PNG or WebP. It is cropped to a square.</p>
+            </div>
+          </div>
+
+          <div>
               <p className="font-medium">{[firstname, lastname].filter(Boolean).join(' ') || '—'}</p>
               <p className="text-sm text-muted-foreground">{profile?.email}</p>
               {profile?.role && <Badge variant="secondary" className="mt-1">{profile.role.replace(/_/g, ' ')}</Badge>}
             </div>
-          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">

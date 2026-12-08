@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Cookies from 'js-cookie';
 import { API_BASE } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -38,10 +38,13 @@ interface Ctx {
   settings: OrgSettings;
   profile: MyProfile | null;
   isAdmin: boolean;
+  /** Object URL of the profile picture, or null when the user has none. */
+  avatarUrl: string | null;
   reload: () => void;
+  reloadAvatar: () => void;
 }
 
-const SettingsContext = createContext<Ctx>({ settings: DEFAULTS, profile: null, isAdmin: false, reload: () => {} });
+const SettingsContext = createContext<Ctx>({ settings: DEFAULTS, profile: null, isAdmin: false, avatarUrl: null, reload: () => {}, reloadAvatar: () => {} });
 
 function authHeader(): Record<string, string> {
   const raw = Cookies.get('userData');
@@ -54,6 +57,20 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
   const [settings, setSettings] = useState<OrgSettings>(DEFAULTS);
   const [profile, setProfile] = useState<MyProfile | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const lastUrl = useRef<string | null>(null);
+
+  // The picture needs the sign-in token, so it is fetched as a blob and shown through an object URL.
+  const reloadAvatar = useCallback(() => {
+    fetch(`${API_BASE}/profile/avatar`, { headers: authHeader() })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((blob) => {
+        if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+        lastUrl.current = blob ? URL.createObjectURL(blob) : null;
+        setAvatarUrl(lastUrl.current);
+      })
+      .catch(() => {});
+  }, []);
 
   const reload = useCallback(() => {
     fetch(`${API_BASE}/settings`, { headers: authHeader() })
@@ -83,13 +100,14 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((res) => res?.data && setProfile(res.data))
       .catch(() => {});
-  }, []);
+    reloadAvatar();
+  }, [reloadAvatar]);
 
   useEffect(() => {
     if (isAuthenticated) reload();
   }, [isAuthenticated, reload]);
 
-  const value = useMemo(() => ({ settings, profile, isAdmin: profile?.role === 'ADMIN', reload }), [settings, profile, reload]);
+  const value = useMemo(() => ({ settings, profile, isAdmin: profile?.role === 'ADMIN', avatarUrl, reload, reloadAvatar }), [settings, profile, avatarUrl, reload, reloadAvatar]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

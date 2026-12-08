@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { KeyRound, LogOut, User } from 'lucide-react';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useSettings } from '@/contexts/SettingsContext';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -39,6 +40,7 @@ export function Topbar() {
   const pathname = usePathname();
   const { t } = useLanguage();
   const { user, logout } = useAuth();
+  const { avatarUrl, profile } = useSettings();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const initials = (user?.email as string | undefined)?.slice(0, 2)?.toUpperCase() ?? 'AD';
@@ -58,6 +60,7 @@ export function Topbar() {
             <DropdownMenuTrigger asChild>
               <button className="flex items-center gap-2 rounded-full transition-opacity hover:opacity-80">
                 <Avatar>
+                  {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
                   <AvatarFallback>{initials}</AvatarFallback>
                 </Avatar>
               </button>
