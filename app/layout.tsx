@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
+import { Bricolage_Grotesque, Hanken_Grotesk, Noto_Sans_Ethiopic } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
@@ -7,11 +7,10 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { AppShell } from '@/components/shell/AppShell';
 import { Toaster } from '@/components/ui/sonner';
 
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-});
+// Display: headings and big numbers. Body: Hanken Grotesk. Ethiopic: real Amharic glyphs instead of a system fallback.
+const display = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-display', display: 'swap' });
+const body = Hanken_Grotesk({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
+const ethiopic = Noto_Sans_Ethiopic({ subsets: ['ethiopic'], variable: '--font-ethiopic', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Sunday School — Hall Dashboard',
@@ -36,7 +35,7 @@ const noFlashScript = `
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={jakarta.variable}>
+    <html lang="en" suppressHydrationWarning className={`${display.variable} ${body.variable} ${ethiopic.variable}`}>
       <head>
         <meta name="viewport" content="minimum-scale=1, initial-scale=1, width=device-width" />
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
