@@ -55,6 +55,25 @@ export function AppSidebar() {
             const Icon = group.icon;
             const isActiveGroup = group.links.some((l) => l.href === pathname);
             const isOpen = collapsed ? false : openGroups[group.labelKey];
+            // a group with one page is just a link: no drop-down needed
+            if (group.links.length === 1) {
+              const only = group.links[0];
+              return (
+                <li key={group.labelKey}>
+                  <Link
+                    href={only.href}
+                    title={collapsed ? t(group.labelKey) : undefined}
+                    className={cn(
+                      'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium transition-colors duration-150',
+                      isActiveGroup ? 'bg-white/[0.08] text-white' : 'text-sidebar-foreground/80 hover:bg-white/5 hover:text-white'
+                    )}
+                  >
+                    <Icon className={cn('h-[18px] w-[18px] shrink-0', isActiveGroup ? 'text-sidebar-accent' : 'text-sidebar-foreground/60')} />
+                    {!collapsed && <span className="flex-1 truncate text-start">{t(group.labelKey)}</span>}
+                  </Link>
+                </li>
+              );
+            }
             return (
               <li key={group.labelKey}>
                 <button
