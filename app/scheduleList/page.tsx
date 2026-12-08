@@ -26,6 +26,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { API_BASE, handleUnauthorized } from '@/lib/api';
 import { fetchCalendarEvents } from '@/lib/events';
 import { parseApiTime, toApiTime } from '@/lib/schedule';
+import { useFacilities } from '@/lib/useFacilities';
 
 const PAGE_SIZE = 10;
 
@@ -71,10 +72,6 @@ const statusVariant: Record<string, 'default' | 'success' | 'destructive' | 'sec
   UNEXPECTED: 'destructive',
 };
 
-const REQUIREMENT_OPTIONS = [
-  { value: 'Tv', label: 'TV' },
-  { value: 'Projector', label: 'Projector' },
-];
 
 const hm = (v: ScheduleGroup['startTime']) => {
   const t = parseApiTime(v);
@@ -148,6 +145,7 @@ export default function ScheduleListPage() {
   const [editStartTime, setEditStartTime] = useState('');
   const [editEndTime, setEditEndTime] = useState('');
   const [editSaving, setEditSaving] = useState(false);
+  const REQUIREMENT_OPTIONS = useFacilities(editRequirements); // managed in Settings > Facilities
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [endRow, setEndRow] = useState<ScheduleGroup | null>(null);
   const [endFrom, setEndFrom] = useState('');

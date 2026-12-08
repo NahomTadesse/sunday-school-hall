@@ -9,12 +9,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { FacilitiesPicker, type FacilityOption } from '@/components/shared/FacilitiesPicker';
+import { useFacilities } from '@/lib/useFacilities';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { handleUnauthorized } from '@/lib/api';
 
 const API_BASE = 'https://hall-api.hohitebirhan.com/api/v1';
 
-const FACILITY_VALUES = ['wifi', 'tv', 'projector', 'ac', 'generator', 'sound_system'] as const;
 
 export default function CreateHallPage() {
   const { t } = useLanguage();
@@ -23,10 +23,8 @@ export default function CreateHallPage() {
   const [facilities, setFacilities] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
-  const facilitiesOptions: FacilityOption[] = FACILITY_VALUES.map((value) => ({
-    value,
-    label: value.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-  }));
+  // the list is managed in Settings > Facilities
+  const facilitiesOptions: FacilityOption[] = useFacilities(facilities);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

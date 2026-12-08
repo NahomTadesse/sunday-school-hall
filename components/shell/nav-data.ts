@@ -84,7 +84,10 @@ export const navGroups: NavGroup[] = [
   {
     labelKey: 'nav.settings',
     icon: Settings,
-    links: [{ labelKey: 'nav.setPrice', href: '/mapDaysPrice' }],
+    links: [
+      { labelKey: 'nav.generalSettings', href: '/settings' },
+      { labelKey: 'nav.setPrice', href: '/mapDaysPrice' },
+    ],
   },
   {
     labelKey: 'nav.reports',

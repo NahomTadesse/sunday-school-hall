@@ -9,10 +9,14 @@ export interface RulerHall {
   name: string;
 }
 
-const FROM_HOUR = 6;
-const TO_HOUR = 24;
-const SPAN = (TO_HOUR - FROM_HOUR) * 60;
-const TICKS = [6, 9, 12, 15, 18, 21, 24];
+/** Hour marks every 3 hours (or 1 for short days), always including the first and last hour. */
+function ticksFor(from: number, to: number) {
+  const step = to - from <= 8 ? 1 : 3;
+  const out = [from];
+  for (let h = Math.ceil((from + 1) / step) * step; h < to; h += step) out.push(h);
+  out.push(to);
+  return out;
+}
 
 const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 const minutesFrom = (d: Date, dayStart: Date) => (d.getTime() - dayStart.getTime()) / 60000;
@@ -26,12 +30,21 @@ export function DayRuler({
   events,
   day = new Date(),
   freeLabel = 'Free all day',
+  fromHour = 6,
+  toHour = 24,
 }: {
   halls: RulerHall[];
   events: CalendarEvent[];
   day?: Date;
   freeLabel?: string;
+  /** Opening and closing hour from Settings. */
+  fromHour?: number;
+  toHour?: number;
 }) {
+  const FROM_HOUR = fromHour;
+  const TO_HOUR = toHour;
+  const SPAN = (TO_HOUR - FROM_HOUR) * 60;
+  const TICKS = ticksFor(FROM_HOUR, TO_HOUR);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);

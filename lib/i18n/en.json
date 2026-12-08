@@ -109,5 +109,6 @@
   "dashboard.freeAllDay": "Free all day",
   "dashboard.byStatus": "Bookings by status",
   "dashboard.members": "Members and non-members",
-  "dashboard.nothingToday": "Nothing is booked in any hall today."
+  "dashboard.nothingToday": "Nothing is booked in any hall today.",
+  "nav.generalSettings": "General settings"
 }

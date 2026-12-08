@@ -14,6 +14,7 @@ import { Select, type SelectOption } from '@/components/ui/select';
 import { FacilitiesPicker } from '@/components/shared/FacilitiesPicker';
 import { handleUnauthorized } from '@/lib/api';
 import { RequiredMark } from '@/components/shared/RequiredMark';
+import { useFacilities } from '@/lib/useFacilities';
 import { toApiTime, type ScheduleRequestPayload } from '@/lib/schedule';
 
 const API_BASE = 'https://hall-api.hohitebirhan.com/api/v1';
@@ -31,10 +32,6 @@ const RECURRENCE_OPTIONS: SelectOption[] = [
   { value: 'YEARLY', label: 'Yearly' },
 ];
 
-const REQUIREMENT_OPTIONS = [
-  { value: 'Tv', label: 'TV' },
-  { value: 'Projector', label: 'Projector' },
-];
 
 export default function ScheduleCreatePage() {
   const [halls, setHalls] = useState<Hall[]>([]);
@@ -48,6 +45,7 @@ export default function ScheduleCreatePage() {
   const [recurrenceType, setRecurrenceType] = useState('NONE');
   const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
   const isRecurring = recurrenceType !== 'NONE';
+  const REQUIREMENT_OPTIONS = useFacilities(requirements); // managed in Settings > Facilities
 
   useEffect(() => {
     const fetchHalls = async () => {

@@ -11,6 +11,7 @@ import { ManagementReport } from '@/components/reports/ManagementReport';
 import { CalendarLegend, type CalendarEvent } from '@/components/shared/MonthCalendar';
 import { DayRuler, type RulerHall } from '@/components/shared/DayRuler';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useSettings } from '@/contexts/SettingsContext';
 import { getAccessToken } from '@/app/utils/auth';
 import { API_BASE, handleUnauthorized } from '@/lib/api';
 import { fetchCalendarEvents } from '@/lib/events';
@@ -56,6 +57,7 @@ function ProportionBar({ parts }: { parts: { label: string; value: number; color
 export default function StatsPage() {
   const router = useRouter();
   const { t, locale } = useLanguage();
+  const { settings } = useSettings();
   const [summary, setSummary] = useState<Summary>({});
   const [halls, setHalls] = useState<RulerHall[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -137,7 +139,14 @@ export default function StatsPage() {
             </div>
           ) : (
             <>
-              <DayRuler halls={halls} events={events} day={today} freeLabel={t('dashboard.freeAllDay')} />
+              <DayRuler
+                halls={halls}
+                events={events}
+                day={today}
+                freeLabel={t('dashboard.freeAllDay')}
+                fromHour={settings.openingHour}
+                toHour={settings.closingHour}
+              />
               {!hasToday && halls.length > 0 && (
                 <p className="mt-4 text-sm text-muted-foreground">{t('dashboard.nothingToday')}</p>
               )}

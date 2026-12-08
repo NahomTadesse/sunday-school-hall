@@ -18,6 +18,7 @@ import { CalendarSystemToggle } from '@/components/shared/CalendarSystemToggle';
 import { API_BASE, handleUnauthorized } from '@/lib/api';
 import { useCalendarSystem } from '@/lib/useCalendarSystem';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useSettings } from '@/contexts/SettingsContext';
 import { addEthMonths, daysInEthMonth, ethMonthName, fromEthiopian, startOfEthMonth, toEthiopian } from '@/lib/ethiopian';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ChartTooltip, Legend);
@@ -41,7 +42,6 @@ interface Booking {
 }
 
 const C = { confirmed: '#16A34A', pending: '#F59E0B', rejected: '#DC2626', blue: '#274C9E', grey: '#9CA3AF' };
-const money = (n: number) => `${Math.round(n).toLocaleString('en-US')} ETB`;
 const pct = (n: number) => `${Math.round(n)}%`;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -96,6 +96,8 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint?: stri
 
 export function ManagementReport() {
   const { locale } = useLanguage();
+  const { settings } = useSettings();
+  const money = (n: number) => `${Math.round(n).toLocaleString('en-US')} ${settings.currency}`;
   const am = locale === 'am';
   const [system] = useCalendarSystem();
   const eth = system === 'ethiopian';
@@ -406,7 +408,7 @@ export function ManagementReport() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Revenue over time (ETB)</CardTitle>
+                <CardTitle>Revenue over time ({settings.currency})</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="h-72">

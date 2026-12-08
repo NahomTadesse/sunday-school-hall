@@ -4,6 +4,7 @@ import './globals.css';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { SettingsProvider } from '@/contexts/SettingsContext';
 import { AppShell } from '@/components/shell/AppShell';
 import { Toaster } from '@/components/ui/sonner';
 
@@ -28,6 +29,8 @@ const noFlashScript = `
       theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
     if (theme === 'dark') document.documentElement.classList.add('dark');
+    var ts = localStorage.getItem('textSize');
+    if (ts === 'large' || ts === 'xlarge') document.documentElement.dataset.textSize = ts;
   } catch (e) {}
 })();
 `;
@@ -43,7 +46,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <LanguageProvider>
             <AuthProvider>
-              <AppShell>{children}</AppShell>
+              <SettingsProvider>
+                <AppShell>{children}</AppShell>
+              </SettingsProvider>
               <Toaster position="top-center" richColors closeButton />
             </AuthProvider>
           </LanguageProvider>

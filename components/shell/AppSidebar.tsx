@@ -7,11 +7,13 @@ import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { HallMark } from '@/components/shared/HallMark';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useSettings } from '@/contexts/SettingsContext';
 import { navGroups } from './nav-data';
 
 export function AppSidebar() {
   const pathname = usePathname();
   const { t } = useLanguage();
+  const { settings } = useSettings();
   const [collapsed, setCollapsed] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -35,7 +37,7 @@ export function AppSidebar() {
           <HallMark className="h-9 w-9 shrink-0" />
           <div className="min-w-0 leading-tight">
             <span className="block truncate text-base font-semibold text-white">{t('app.name')}</span>
-            <span className="block truncate text-[13px] text-sidebar-foreground/60">Hall management</span>
+            <span className="block truncate text-[13px] text-sidebar-foreground/60">{settings.organizationName}</span>
           </div>
         </div>
         <button
