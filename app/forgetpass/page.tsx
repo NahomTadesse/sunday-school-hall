@@ -31,10 +31,11 @@ export default function ForgotPasswordPage() {
       );
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data?.success === false) {
-        throw new Error(data?.message || 'Failed to send reset link');
+        throw new Error(data?.message || 'Could not send the temporary password.');
       }
-      toast.success(data?.message || 'Reset link sent! Check your email.');
+      toast.success(data?.message || 'Temporary password sent. Check your email.');
       setEmail('');
+      setTimeout(() => router.push('/login'), 1800);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Something went wrong.');
     } finally {
@@ -54,7 +55,7 @@ export default function ForgotPasswordPage() {
           </div>
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Forgot your password?</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Enter your email to get a reset link</p>
+            <p className="mt-1 text-sm text-muted-foreground">Enter your email or phone number and we will email you a temporary password. Sign in with it, then change it under Security → Change password.</p>
           </div>
         </div>
 
@@ -64,10 +65,10 @@ export default function ForgotPasswordPage() {
           </CardHeader>
           <CardContent className="space-y-4 pt-6">
             <div className="space-y-1.5">
-              <Label htmlFor="resetEmail">Your email</Label>
+              <Label htmlFor="resetEmail">Email or phone number</Label>
               <Input
                 id="resetEmail"
-                type="email"
+                type="text"
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -77,14 +78,14 @@ export default function ForgotPasswordPage() {
 
             <div className="flex items-center justify-between pt-1">
               <button
-                onClick={() => router.push('/')}
+                onClick={() => router.push('/login')}
                 className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Cancel
+                Back to sign in
               </button>
               <Button onClick={handleResetPassword} loading={loading}>
-                Reset password
+                Email me a temporary password
               </Button>
             </div>
           </CardContent>
